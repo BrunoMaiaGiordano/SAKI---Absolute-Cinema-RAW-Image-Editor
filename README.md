@@ -17,8 +17,10 @@ SAKI Absolute Cinema is a simple, compiled C program designed for essential batc
 🌀 Rotate – Rotate your images in any direction </br>
 ₪ Create ASCII Art – Convert your images into HTML or TXT-based text art </br>
 
-
+<img src="https://github.com/BrunoMaiaGiordano/SWISS-ARMY-KNIFE-of-IMAGES-WITH-AI/blob/main/absolute_cinema/SAKI_context.jpg" alt="resources>
 SAKI Absolute Cinema is an accessible, professional-grade image editor that supports RAW files (For various cameras, thanks to libraw) </p>
+
+
 
 It offers features comparable to the best competing software on the market, along with a few extras (like AI Native Upscale and pixel art editor). It leverages your existing familiarity with Windows or Linux environments for photo editing; restore with AI; collages; pixel art et. If you know how to use Windows and are comfortable with Linux graphical interfaces, you will know how to use SAKI Absolute Cinema.</p>
 
