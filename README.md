@@ -1,14 +1,16 @@
 
+If you already know how to use Windows, you’ll know how to use SAKI Absolute Cinema—the simplest yet most complete photography suite for Windows and Linux.
+-------------
 [![aislop](https://badges.scanaislop.com/score/BrunoMaiaGiordano/SWISS-ARMY-KNIFE-of-IMAGES-WITH-AI.svg)](https://scanaislop.com/BrunoMaiaGiordano/SWISS-ARMY-KNIFE-of-IMAGES-WITH-AI) </br>
 <img src="https://github.com/BrunoMaiaGiordano/SWISS-ARMY-KNIFE-of-IMAGES-WITH-AI/blob/main/absolute_cinema/head2.jpg" alt="saKI">
-https://github.com/BrunoMaiaGiordano/SWISS-ARMY-KNIFE-of-IMAGES-WITH-AI/blob/main/absolute_cinema/head2.jpg?raw=true
+
 SAKI Absolute Cinema is a simple, compiled C program designed for essential batch image manipulation, supporting RAW, DNG, JPG, PNG, BMP, GIF, WEBP, TIFF, HEIC, HEIF, AVIF and JFIF formats. It installs locally and adds an entry to the Windows Explorer context menu—labeled "SWISS ARMY KNIFE of IMAGES"—offering the following functions:: </p>
 
 🙌 Absolute CINEMA! - Powerful and extremely simple RAW photo editor.</br>
 👁 View/Slideshow - A simple and fast image viewer </br>
 🔀 Convert image(s) - Convert between JPG, PNG,GIF, WEBP, JFIF, TIFF etc. </br>
-(<o>) Restore with AI - </br>
-🆔 Batch Rename </br>
+(<o>) Restore with AI - Upscale your images by 4x with restoration using artificial intelligence. </br> 
+🆔 Batch Rename </br> - 
 ▦ Create Collage </br>
 🫀 Pixel Art </br>
 📐 Resize for Web </br>
