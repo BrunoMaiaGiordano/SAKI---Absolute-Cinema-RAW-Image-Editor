@@ -20,6 +20,9 @@ SAKI Absolute Cinema is a simple, compiled C program designed for essential batc
 <img src="https://github.com/BrunoMaiaGiordano/SWISS-ARMY-KNIFE-of-IMAGES-WITH-AI/blob/main/absolute_cinema/SAKI_context.jpg" alt="resources">
 SAKI Absolute Cinema is an accessible, professional-grade image editor that supports RAW files (For various cameras, thanks to libraw) </p>
 
+Use your own LUTs and presets, and apply effects to photos and video frames
+-------------
+<img width="1559" height="989" alt="image" src="https://github.com/user-attachments/assets/9f5fe52b-5621-44f8-ae61-e6ace2ca547a" />
 
 
 It offers features comparable to the best competing software on the market, along with a few extras (like AI Native Upscale and pixel art editor). It leverages your existing familiarity with Windows or Linux environments for photo editing; restore with AI; collages; pixel art et. If you know how to use Windows and are comfortable with Linux graphical interfaces, you will know how to use SAKI Absolute Cinema.</p>
