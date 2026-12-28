@@ -23,9 +23,11 @@ SAKI Absolute Cinema is an accessible, professional-grade image editor that supp
 Use your own LUTs and presets, and apply effects to photos and video frames
 -------------
 <img width="1559" height="989" alt="image" src="https://github.com/user-attachments/assets/9f5fe52b-5621-44f8-ae61-e6ace2ca547a" />
-<img width="1531" height="986" alt="image" src="https://github.com/user-attachments/assets/b24f9000-d8f9-4fbe-8619-e2462b004dd7" />
 
+<img src="https://github.com/BrunoMaiaGiordano/SWISS-ARMY-KNIFE-of-IMAGES-WITH-AI/blob/main/absolute_cinema/Luts_effects.jpg" /> </br>
+Apply LUT effects to your image sequences all at once—and save a lot of time! </p>
 
+<img src="https://github.com/BrunoMaiaGiordano/SWISS-ARMY-KNIFE-of-IMAGES-WITH-AI/blob/main/absolute_cinema/crop_split_metadata.jpg"/>
 It offers features comparable to the best competing software on the market, along with a few extras (like AI Native Upscale and pixel art editor). It leverages your existing familiarity with Windows or Linux environments for photo editing; restore with AI; collages; pixel art et. If you know how to use Windows and are comfortable with Linux graphical interfaces, you will know how to use SAKI Absolute Cinema.</p>
 
 INSTALLATION
