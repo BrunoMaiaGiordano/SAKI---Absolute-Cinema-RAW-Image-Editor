@@ -6,6 +6,8 @@ If you already know how to use Windows, you’ll know how to use SAKI Absolute C
 
 SAKI Absolute Cinema is a simple, compiled C program designed for essential batch image manipulation, supporting RAW, DNG, JPG, PNG, BMP, GIF, WEBP, TIFF, HEIC, HEIF, AVIF and JFIF formats. It installs locally and adds an entry to the Windows Explorer context menu—labeled "SWISS ARMY KNIFE of IMAGES"—offering the following functions:: </p>
 
+It offers features comparable to the best competing software on the market, along with a few extras (like AI Native Upscale and pixel art editor). It leverages your existing familiarity with Windows or Linux environments for photo editing; restore with AI; collages; pixel art et. If you know how to use Windows and are comfortable with Linux graphical interfaces, you will know how to use SAKI Absolute Cinema.</p>
+
 🙌 Absolute CINEMA! – Professional photo editing for RAW files and any other compatible format (JPG, PNG, BMP, WEBP, TIFF, JFIF, etc.) </br>
 👁 View/Slideshow – The fastest image viewer on the market (supports JPG, JFIF, WEBP, TIFF, BMP, GIF, PNG) <br>
 🔀 Convert Image(s) – Convert any number of images directly from Windows Explorer—just right-click and choose your target format (JPG, JFIF, WEBP, TIFF, BMP, GIF, PNG) </br>
@@ -20,15 +22,16 @@ SAKI Absolute Cinema is a simple, compiled C program designed for essential batc
 <img src="https://github.com/BrunoMaiaGiordano/SWISS-ARMY-KNIFE-of-IMAGES-WITH-AI/blob/main/absolute_cinema/SAKI_context.jpg" alt="resources">
 SAKI Absolute Cinema is an accessible, professional-grade image editor that supports RAW files (For various cameras, thanks to libraw) </p>
 
-Use your own LUTs and presets, and apply effects to photos and video frames
+Use your own LUTs and presets, and apply choose 127 effects to photos and video frames
 -------------
 <img width="1559" height="989" alt="image" src="https://github.com/user-attachments/assets/9f5fe52b-5621-44f8-ae61-e6ace2ca547a" />
+Use instagram In your images
 
 <img src="https://github.com/BrunoMaiaGiordano/SWISS-ARMY-KNIFE-of-IMAGES-WITH-AI/blob/main/absolute_cinema/Luts_effects.jpg" /> </br>
 Apply LUT effects to your image sequences all at once—and save a lot of time! </p>
 
 <img src="https://github.com/BrunoMaiaGiordano/SWISS-ARMY-KNIFE-of-IMAGES-WITH-AI/blob/main/absolute_cinema/crop_split_metadata.jpg"/>
-It offers features comparable to the best competing software on the market, along with a few extras (like AI Native Upscale and pixel art editor). It leverages your existing familiarity with Windows or Linux environments for photo editing; restore with AI; collages; pixel art et. If you know how to use Windows and are comfortable with Linux graphical interfaces, you will know how to use SAKI Absolute Cinema.</p>
+View and edit your images' metadata, crop them, and preview your edits before applying them with SPLIT.
 
 INSTALLATION
 -------------
