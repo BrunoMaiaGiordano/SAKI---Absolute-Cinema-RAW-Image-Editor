@@ -35,7 +35,10 @@ View and edit your images' metadata, crop them, and preview your edits before ap
 
 White Balance and Lens Correction function examples<br>
 <img width="1920" height="863" alt="image" src="https://github.com/user-attachments/assets/dc7f1acb-0e6e-4631-835b-247ff9f380c6" />
-
+Up Scale With AI 
+<img width="1722" height="949" alt="image" src="https://github.com/user-attachments/assets/7732283e-b9d2-4f5c-918c-2be639d40b43" />
+Create Close up and Macro Effect With AI. Emulate Lens Effect: Picushion, fisheye.
+<img src=https://github.com/BrunoMaiaGiordano/SWISS-ARMY-KNIFE-of-IMAGES-WITH-AI/blob/main/absolute_cinema/Emulate_lens_and_macro.jpg/>
 
 INSTALLATION
 -------------
