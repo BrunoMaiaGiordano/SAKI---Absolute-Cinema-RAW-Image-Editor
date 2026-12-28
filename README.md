@@ -24,14 +24,18 @@ SAKI Absolute Cinema is an accessible, professional-grade image editor that supp
 
 Use your own LUTs and presets, and apply choose 127 effects to photos and video frames
 -------------
+Use instagram In your images</br>
 <img width="1559" height="989" alt="image" src="https://github.com/user-attachments/assets/9f5fe52b-5621-44f8-ae61-e6ace2ca547a" />
-Use instagram In your images
 
+Apply LUT effects to your image sequences all at once—and save a lot of time! </br>
 <img src="https://github.com/BrunoMaiaGiordano/SWISS-ARMY-KNIFE-of-IMAGES-WITH-AI/blob/main/absolute_cinema/Luts_effects.jpg" /> </br>
-Apply LUT effects to your image sequences all at once—and save a lot of time! </p>
 
+View and edit your images' metadata, crop them, and preview your edits before applying them with SPLIT.</br>
 <img src="https://github.com/BrunoMaiaGiordano/SWISS-ARMY-KNIFE-of-IMAGES-WITH-AI/blob/main/absolute_cinema/crop_split_metadata.jpg"/>
-View and edit your images' metadata, crop them, and preview your edits before applying them with SPLIT.
+
+White Balance and Lens Correction function examples<br>
+<img width="1920" height="863" alt="image" src="https://github.com/user-attachments/assets/dc7f1acb-0e6e-4631-835b-247ff9f380c6" />
+
 
 INSTALLATION
 -------------
