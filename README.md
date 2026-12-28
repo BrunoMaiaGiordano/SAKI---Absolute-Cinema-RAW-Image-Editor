@@ -8,16 +8,16 @@ SAKI Absolute Cinema is a simple, compiled C program designed for essential batc
 
 It offers features comparable to the best competing software on the market, along with a few extras (like AI Native Upscale and pixel art editor). It leverages your existing familiarity with Windows or Linux environments for photo editing; restore with AI; collages; pixel art et. If you know how to use Windows and are comfortable with Linux graphical interfaces, you will know how to use SAKI Absolute Cinema.</p>
 
-🙌 Absolute CINEMA! – Professional photo editing for RAW files and any other compatible format (JPG, PNG, BMP, WEBP, TIFF, JFIF, etc.) </br>
-👁 View/Slideshow – The fastest image viewer on the market (supports JPG, JFIF, WEBP, TIFF, BMP, GIF, PNG) <br>
-🔀 Convert Image(s) – Convert any number of images directly from Windows Explorer—just right-click and choose your target format (JPG, JFIF, WEBP, TIFF, BMP, GIF, PNG) </br>
-(<o>) Restore with AI – Restore and enlarge your photos using AI upscaling </br>
-🆔 Batch Rename – Rename multiple files at once (e.g., Photo1.jpg, Photo2.jpg, etc.) </br>
-▦ Create Collage – Build mosaic-style collages using your photos </br>
-🫀 Pixel Art – Simulate pixel art effects and game-ready sprites </br>
-📐 Resize for Web – Adjust the size of your images for web use </br>
-🌀 Rotate – Rotate your images in any direction </br>
-₪ Create ASCII Art – Convert your images into HTML or TXT-based text art </br>
+<b>🙌 Absolute CINEMA!</b> – Professional photo editing for RAW files and any other compatible format (JPG, PNG, BMP, WEBP, TIFF, JFIF, etc.) </br>
+<b>👁 View/Slideshow</b> – The fastest image viewer on the market (supports JPG, JFIF, WEBP, TIFF, BMP, GIF, PNG) <br>
+<b>🔀 Convert Image(s)</b> – Convert any number of images directly from Windows Explorer—just right-click and choose your target format (JPG, JFIF, WEBP, TIFF, BMP, GIF, PNG) </br>
+<b>(<o>) Restore with AI</b> – Restore and enlarge your photos using AI upscaling </br>
+<b>🆔 Batch Rename</b> – Rename multiple files at once (e.g., Photo1.jpg, Photo2.jpg, etc.) </br>
+<b>▦ Create Collage</b> – Build mosaic-style collages using your photos </br>
+<b>🫀 Pixel Art</b> – Simulate pixel art effects and game-ready sprites </br>
+<b>📐 Resize for Web</b> – Adjust the size of your images for web use </br>
+<b>🌀 Rotate</b> – Rotate your images in any direction </br>
+<b>₪ Create ASCII Art</b> – Convert your images into HTML or TXT-based text art </br>
 
 <img src="https://github.com/BrunoMaiaGiordano/SWISS-ARMY-KNIFE-of-IMAGES-WITH-AI/blob/main/absolute_cinema/SAKI_context.jpg" alt="resources">
 SAKI Absolute Cinema is an accessible, professional-grade image editor that supports RAW files (For various cameras, thanks to libraw) </p>
