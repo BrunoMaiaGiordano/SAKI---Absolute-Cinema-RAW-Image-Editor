@@ -6,8 +6,6 @@ If you already know how to use Windows, you’ll know how to use SAKI Absolute C
 
 SAKI Absolute Cinema is a simple, compiled C program designed for essential batch image manipulation, supporting RAW, DNG, JPG, PNG, BMP, GIF, WEBP, TIFF, HEIC, HEIF, AVIF and JFIF formats. It installs locally and adds an entry to the Windows Explorer context menu—labeled "SWISS ARMY KNIFE of IMAGES"—offering the following functions:: </p>
 
-It offers features comparable to the best competing software on the market, along with a few extras (like AI Native Upscale and pixel art editor). It leverages your existing familiarity with Windows or Linux environments for photo editing; restore with AI; collages; pixel art et. If you know how to use Windows and are comfortable with Linux graphical interfaces, you will know how to use SAKI Absolute Cinema.</p>
-
 <b>🙌 Absolute CINEMA!</b> – Professional photo editing for RAW files and any other compatible format (JPG, PNG, BMP, WEBP, TIFF, JFIF, etc.) </br>
 <b>👁 View/Slideshow</b> – The fastest image viewer on the market (supports JPG, JFIF, WEBP, TIFF, BMP, GIF, PNG) <br>
 <b>🔀 Convert Image(s)</b> – Convert any number of images directly from Windows Explorer—just right-click and choose your target format (JPG, JFIF, WEBP, TIFF, BMP, GIF, PNG) </br>
