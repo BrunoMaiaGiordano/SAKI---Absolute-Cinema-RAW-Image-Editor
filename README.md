@@ -5,23 +5,27 @@ If you already know how to use Windows, you’ll know how to use SAKI Absolute C
 <img src="https://github.com/BrunoMaiaGiordano/SWISS-ARMY-KNIFE-of-IMAGES-WITH-AI/blob/main/absolute_cinema/head2.jpg" alt="saKI">
 
 SAKI Absolute Cinema is a simple, compiled C program designed for essential batch image manipulation, supporting RAW, DNG, JPG, PNG, BMP, GIF, WEBP, TIFF, HEIC, HEIF, AVIF and JFIF formats. It installs locally and adds an entry to the Windows Explorer context menu—labeled "SWISS ARMY KNIFE of IMAGES"—offering the following functions:: </p>
-
-<b>🙌 Absolute CINEMA!</b> – Professional photo editing for RAW files and any other compatible format (JPG, PNG, BMP, WEBP, TIFF, JFIF, etc.) </br>
-<b>👁 View/Slideshow</b> – The fastest image viewer on the market (supports JPG, JFIF, WEBP, TIFF, BMP, GIF, PNG) <br>
-<b>🔀 Convert Image(s)</b> – Convert any number of images directly from Windows Explorer—just right-click and choose your target format (JPG, JFIF, WEBP, TIFF, BMP, GIF, PNG) </br>
-<b>(<o>) Restore with AI</b> – Restore and enlarge your photos using AI upscaling </br>
-<b>🆔 Batch Rename</b> – Rename multiple files at once (e.g., Photo1.jpg, Photo2.jpg, etc.) </br>
-<b>▦ Create Collage</b> – Build mosaic-style collages using your photos </br>
+<ul>
+<li><b>🙌 Absolute CINEMA!</b> – Professional photo editing for RAW files and any other compatible format (JPG, PNG, BMP, WEBP, TIFF, JFIF, etc.) </br></li>
+<li><b>👁 View/Slideshow</b> – The fastest image viewer on the market (supports JPG, JFIF, WEBP, TIFF, BMP, GIF, PNG) <br></li>
+<li><b>🔀 Convert Image(s)</b> – Convert any number of images directly from Windows Explorer—just right-click and choose your target format (JPG, JFIF, WEBP, TIFF, BMP, GIF, PNG) </br></li>
+<li><b>(<o>) Restore with AI</b> – Restore and enlarge your photos using AI upscaling </br></li>
+<li><b>🆔 Batch Rename</b> – Rename multiple files at once (e.g., Photo1.jpg, Photo2.jpg, etc.) </br> </li>
+<li><b>▦ Create Collage</b> – Build mosaic-style collages using your photos </br></o>
 <b>🫀 Pixel Art</b> – Simulate pixel art effects and game-ready sprites </br>
 <b>📐 Resize for Web</b> – Adjust the size of your images for web use </br>
 <b>🌀 Rotate</b> – Rotate your images in any direction </br>
 <b>₪ Create ASCII Art</b> – Convert your images into HTML or TXT-based text art </br>
+</ul>
 
 <img src="https://github.com/BrunoMaiaGiordano/SWISS-ARMY-KNIFE-of-IMAGES-WITH-AI/blob/main/absolute_cinema/SAKI_context.jpg" alt="resources">
 SAKI Absolute Cinema is an accessible, professional-grade image editor that supports RAW files (For various cameras, thanks to libraw) </p>
 
-Use your own LUTs and presets, and apply choose 127 effects to photos and video frames
+Use your own LUTs and presets, and choose 127 effects to photos and video frames
 -------------
+Use professional Color Grading Control
+<img width="1104" height="734" alt="image" src="https://github.com/user-attachments/assets/ea7c49d9-23c8-4611-a16e-a02a8cb6ac27" />
+
 Use instagram In your images</br>
 <img width="1559" height="989" alt="image" src="https://github.com/user-attachments/assets/9f5fe52b-5621-44f8-ae61-e6ace2ca547a" />
 
@@ -33,8 +37,10 @@ View and edit your images' metadata, crop them, and preview your edits before ap
 
 White Balance and Lens Correction function examples<br>
 <img width="1920" height="863" alt="image" src="https://github.com/user-attachments/assets/dc7f1acb-0e6e-4631-835b-247ff9f380c6" />
-Up Scale With AI 
+
+Up Scale With AI and restore your pictures
 <img width="1722" height="949" alt="image" src="https://github.com/user-attachments/assets/7732283e-b9d2-4f5c-918c-2be639d40b43" />
+
 Create Close up and Macro Effect With AI. Emulate Lens Effect: Picushion, fisheye.
 <img src=https://github.com/BrunoMaiaGiordano/SWISS-ARMY-KNIFE-of-IMAGES-WITH-AI/blob/main/absolute_cinema/Emulate_lens_and_macro.jpg/>
 
