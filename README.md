@@ -47,6 +47,10 @@ INSTALLATION
 Neutralize the whites in your photos, and correct chromatic aberrations and lens distortions.
 <img width="1920" height="575" alt="image" src="https://github.com/user-attachments/assets/366a63df-65c7-4af6-bbc7-4e1db4e7b317" />
 
+Use color grading to enhance the chromatic aspects of highlights, midtones, and shadows.
+<img width="1435" height="731" alt="image" src="https://github.com/user-attachments/assets/3e24d815-2ffb-488b-b618-9ea9bfb904ce" />
+
+
 -------------
 WINDOWS DEFENDER / SMARTSCREEN
 This package does not alter or bypass Windows security features.
