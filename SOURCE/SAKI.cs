@@ -755,7 +755,7 @@ internal static class SakiExplorer
             dialog.Controls.AddRange(new Control[]{models,prefs,note,yes,no});dialog.CancelButton=no;
             if(dialog.ShowDialog()!=DialogResult.OK)return false;
             if(!models.Checked)files.Clear();
-            if(prefs.Checked){files.Add(SakiWorkspace.FilePath("LastSession.path"));files.Add(SakiWorkspace.FilePath("Dark.theme"));}
+            if(prefs.Checked){files.Add(SakiWorkspace.FilePath("LastSession.path"));files.Add(SakiWorkspace.FilePath("Dark.theme"));files.Add(SakiWorkspace.FilePath("Light.theme"));}
             foreach(var path in files){
                 try{File.Delete(path);}catch(Exception ex){failures.Add(ex.Message);}
             }
@@ -1360,7 +1360,7 @@ internal static class SakiImageIO
     public static Image CarregarImagem(string caminho)
     {
         if(SakiRaw.IsRaw(caminho))return SakiRaw.Decode(caminho).Bitmap8();
-        if (IsModernFormat(caminho)) return SakiWic.Decode(caminho);
+        if (IsModernFormat(caminho)) return DecodeModern(caminho, null);
         if (IsTiff(caminho))
         {
             using (var stream = File.OpenRead(caminho))
@@ -1416,19 +1416,48 @@ internal static class SakiImageIO
         if (file != null)
         {
             if (SakiRaw.IsRaw(file.Name)) return SakiRaw.Decode(file.Name).Bitmap8();
-            if (IsModernFormat(file.Name)) return SakiWic.Decode(file.Name);
+            if (IsModernFormat(file.Name)) return DecodeModern(file.Name, file);
             if (IsTiff(file.Name)) return ReadTiff(file);
         }
         if (!EhWebPConversao(stream)) return Image.FromStream(stream, false, true);
+        return DecodificarWebP(ReadBytes(stream, SakiText.IncompleteWebpFile));
+    }
+
+    static byte[] ReadBytes(Stream stream, string incomplete)
+    {
         byte[] bytes = new byte[checked((int)stream.Length)];
         int lidos = 0;
         while (lidos < bytes.Length)
         {
             int n = stream.Read(bytes, lidos, bytes.Length - lidos);
-            if (n == 0) throw new EndOfStreamException(SakiText.IncompleteWebpFile);
+            if (n == 0) throw new EndOfStreamException(incomplete);
             lidos += n;
         }
-        return DecodificarWebP(bytes);
+        return bytes;
+    }
+
+    static Bitmap DecodeModern(string path, FileStream file)
+    {
+        if (!string.Equals(Path.GetExtension(path), ".avif", StringComparison.OrdinalIgnoreCase))
+            return SakiWic.Decode(path);
+        string dll = Path.Combine(AppDomain.CurrentDomain.BaseDirectory, SakiAvif.Library);
+        string failure = SakiText.AvifUnavailable + Environment.NewLine + dll;
+        if (!File.Exists(dll)) return SakiWic.Decode(path, failure);
+        try
+        {
+            if (file != null) return ReadAvif(file);
+            using (var input = File.OpenRead(path)) return ReadAvif(input);
+        }
+        catch (DllNotFoundException) { return SakiWic.Decode(path, failure); }
+        catch (BadImageFormatException) { return SakiWic.Decode(path, failure); }
+        catch (EntryPointNotFoundException) { return SakiWic.Decode(path, failure); }
+    }
+
+    static Bitmap ReadAvif(FileStream file)
+    {
+        if (file.Length > 256L * 1024 * 1024) throw new InvalidDataException(SakiText.AvifSize);
+        file.Position = 0;
+        return SakiAvif.Decode(ReadBytes(file, SakiText.AvifInvalid));
     }
 
     static Image ReadTiff(FileStream stream)
@@ -1600,6 +1629,92 @@ internal static class SakiImageIO
 }
 
 // Use the installed WIC codecs instead of bundling proprietary platform codecs.
+internal static class SakiAvif
+{
+    // Layout and status values match bridge.c. The native buffer lives until SakiAvifFree.
+    [StructLayout(LayoutKind.Sequential)]
+    struct Frame
+    {
+        public IntPtr Pixels;
+        public int Width, Height, X, Y, CropWidth, CropHeight, Rotation, Mirror;
+    }
+
+    enum Status { Ok, Invalid, Multiple, TooLarge, NoMemory }
+
+    const string X64 = "SakiAvif.dll", X86 = "SakiAvif32.dll";
+    internal static readonly string Library = IntPtr.Size == 8 ? X64 : X86;
+
+    [DllImport(X64, EntryPoint = "SakiAvifDecode", CallingConvention = CallingConvention.Cdecl)]
+    static extern Status Decode64([In] byte[] bytes, int length, out Frame frame);
+
+    [DllImport(X86, EntryPoint = "SakiAvifDecode", CallingConvention = CallingConvention.Cdecl)]
+    static extern Status Decode32([In] byte[] bytes, int length, out Frame frame);
+
+    [DllImport(X64, EntryPoint = "SakiAvifFree", CallingConvention = CallingConvention.Cdecl)]
+    static extern void Free64(IntPtr pixels);
+
+    [DllImport(X86, EntryPoint = "SakiAvifFree", CallingConvention = CallingConvention.Cdecl)]
+    static extern void Free32(IntPtr pixels);
+
+    internal static Bitmap Decode(byte[] bytes)
+    {
+        Frame frame;
+        Status status = IntPtr.Size == 8 ? Decode64(bytes, bytes.Length, out frame)
+                                       : Decode32(bytes, bytes.Length, out frame);
+        switch (status)
+        {
+            case Status.Ok: break;
+            case Status.Multiple: throw new NotSupportedException(SakiText.AnimatedOrMultiFrameSourceOriginal);
+            case Status.TooLarge: throw new InvalidDataException(SakiText.WicImageTooLarge);
+            case Status.NoMemory: throw new OutOfMemoryException();
+            default: throw new InvalidDataException(SakiText.AvifInvalid);
+        }
+        try { return CopyFrame(frame); }
+        finally
+        {
+            if (IntPtr.Size == 8) Free64(frame.Pixels);
+            else Free32(frame.Pixels);
+        }
+    }
+
+    static Bitmap CopyFrame(Frame frame)
+    {
+        // Own the pixels before freeing the decoder buffer, including for an uncropped frame.
+        var bitmap = new Bitmap(frame.CropWidth, frame.CropHeight, PixelFormat.Format32bppArgb);
+        try
+        {
+            CopyRows(frame, bitmap);
+            // AVIF counts quarter turns counterclockwise, GDI+ counts clockwise.
+            if (frame.Rotation != 0) bitmap.RotateFlip((RotateFlipType)(4 - frame.Rotation));
+            if (frame.Mirror == 1) bitmap.RotateFlip(RotateFlipType.RotateNoneFlipY);
+            if (frame.Mirror == 2) bitmap.RotateFlip(RotateFlipType.RotateNoneFlipX);
+            return bitmap;
+        }
+        catch
+        {
+            bitmap.Dispose();
+            throw;
+        }
+    }
+
+    static void CopyRows(Frame frame, Bitmap bitmap)
+    {
+        var rect = new Rectangle(Point.Empty, bitmap.Size);
+        var row = new byte[checked(frame.CropWidth * 4)];
+        IntPtr first = IntPtr.Add(frame.Pixels, checked((frame.Y * frame.Width + frame.X) * 4));
+        BitmapData data = bitmap.LockBits(rect, ImageLockMode.WriteOnly, bitmap.PixelFormat);
+        try
+        {
+            for (int y = 0; y < frame.CropHeight; y++)
+            {
+                Marshal.Copy(IntPtr.Add(first, y * frame.Width * 4), row, 0, row.Length);
+                Marshal.Copy(row, 0, IntPtr.Add(data.Scan0, y * data.Stride), row.Length);
+            }
+        }
+        finally { bitmap.UnlockBits(data); }
+    }
+}
+
 internal static class SakiWic
 {
     [ComImport, Guid("ec5ec8a9-c395-4314-9c77-54d7a935ff70"), InterfaceType(ComInterfaceType.InterfaceIsIUnknown)]
@@ -1638,10 +1753,10 @@ internal static class SakiWic
     [DllImport("windowscodecs.dll", ExactSpelling = true)]
     static extern int WICConvertBitmapSource(ref Guid format, Source source, out Source converted);
 
-    internal static Bitmap Decode(string path)
+    internal static Bitmap Decode(string path, string unavailable = SakiText.WicCodecUnavailable)
     {
         if (Environment.OSVersion.Platform != PlatformID.Win32NT)
-            throw new NotSupportedException(SakiText.WicCodecUnavailable);
+            throw new NotSupportedException(unavailable);
         Factory factory = null;
         Decoder decoder = null;
         Source frame = null, converted = null;
@@ -1661,7 +1776,7 @@ internal static class SakiWic
                 Marshal.ThrowExceptionForHR(WICConvertBitmapSource(ref bgra, frame, out converted));
             return CopyBitmap(converted ?? frame);
         }
-        catch (COMException ex) { throw new NotSupportedException(SakiText.WicCodecUnavailable + " " + ex.Message, ex); }
+        catch (COMException ex) { throw new NotSupportedException(unavailable, ex); }
         finally
         {
             Release(converted);
@@ -1812,6 +1927,10 @@ class VisualizadorForm : SakiWindow
     private PictureBox pb;
     private readonly SakiMetadataPanel metadata = new SakiMetadataPanel { Dock = DockStyle.Right, Width = 340, Visible = false };
     private bool isFullscreen = false;
+    private readonly Label viewerStatus = new Label {
+        Dock = DockStyle.Fill, TextAlign = ContentAlignment.MiddleCenter,
+        BackColor = Color.Black, ForeColor = Color.White, Padding = new Padding(24), Visible = false
+    };
     private bool viewerClosed, viewerLoading;
     private int viewerRevision;
     private sealed class ViewerRequest
@@ -1838,6 +1957,7 @@ class VisualizadorForm : SakiWindow
         pb = new PictureBox();
         pb.Dock = DockStyle.Fill;
         pb.SizeMode = PictureBoxSizeMode.Zoom;
+        pb.Controls.Add(viewerStatus);
         this.Controls.Add(pb);
         this.Controls.Add(metadata);
 
@@ -1858,7 +1978,9 @@ class VisualizadorForm : SakiWindow
         if (imagens.Count == 0 || viewerClosed) return;
         viewerRevision++;
         Image old=pb.Image;pb.Image=null;if(old!=null)old.Dispose();
-        Text=SakiText.Loading+Path.GetFileName(imagens[index]);
+        Text = SakiText.Loading + Path.GetFileName(imagens[index]);
+        viewerStatus.Text = Text;
+        viewerStatus.Visible = true;
         if(metadata.Visible)metadata.SetPath(imagens[index]);
         if(!viewerLoading)StartViewerRead();
     }
@@ -1876,8 +1998,15 @@ class VisualizadorForm : SakiWindow
             worker.Dispose();viewerLoading=false;
             if(viewerClosed||IsDisposed){if(request.Image!=null)request.Image.Dispose();return;}
             if(request.Revision!=viewerRevision){if(request.Image!=null)request.Image.Dispose();StartViewerRead();return;}
-            if(request.Error!=null){Text=SakiText.ErrorLoading+Path.GetFileName(request.Path)+": "+request.Error.Message;return;}
-            pb.Image=request.Image;
+            if (request.Error != null)
+            {
+                Text = SakiText.ErrorLoading + Path.GetFileName(request.Path);
+                viewerStatus.Text = Text + Environment.NewLine + request.Error.Message;
+                viewerStatus.Visible = true;
+                return;
+            }
+            pb.Image = request.Image;
+            viewerStatus.Visible = false;
             Text=String.Format(SakiText.ViewerTitle,index+1,imagens.Count,Path.GetFileName(request.Path));
         };
         worker.RunWorkerAsync();

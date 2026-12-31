@@ -33,7 +33,7 @@ internal static class SakiExport
     {
         using(Form form=new SakiWindow{Text=SakiText.SakiRawExport,ClientSize=new Size(410,155),FormBorderStyle=FormBorderStyle.FixedDialog,MaximizeBox=false,MinimizeBox=false,StartPosition=FormStartPosition.CenterScreen}){
             Label label=new Label{Text=SakiText.RawOutputFormatOriginalsAreKept,Left=15,Top=14,Width=380,Height=24};
-            ComboBox format=new ComboBox{Left=15,Top=43,Width=380,DropDownStyle=ComboBoxStyle.DropDownList};
+            ComboBox format=new SakiChoice{Left=15,Top=43,Width=380,DropDownStyle=ComboBoxStyle.DropDownList};
             format.Items.AddRange(new object[]{SakiText.Tiff16BitsChannelRgb,SakiText.Png16BitsChannelRgb,SakiText.Jpeg8BitsChannelQuality95});format.SelectedIndex=0;
             Label info=new Label{Text=SakiText.NonRawPhotosKeepTheirUsual,Left=15,Top=78,Width=380,Height=23};
             Button ok=new Button{Text=SakiText.Export,Left=215,Top=112,Width=85,DialogResult=DialogResult.OK};
@@ -737,8 +737,8 @@ static class SakiTheme
 {
     internal static readonly Color Surface=Color.FromArgb(60,60,60), Field=Color.FromArgb(41,41,41),
         Text=Color.FromArgb(231,231,231), Accent=Color.FromArgb(255,127,184);
-    static readonly string preference=SakiWorkspace.FilePath("Dark.theme");
-    internal static bool Dark=File.Exists(preference);
+    static readonly string preference=SakiWorkspace.FilePath("Light.theme");
+    internal static bool Dark=!File.Exists(preference);
     sealed class Original
     {
         internal Color Background,Foreground,Hover,Down;
@@ -796,7 +796,7 @@ static class SakiTheme
     {
         bool value=!Dark;
         try{
-            if(value){Directory.CreateDirectory(Path.GetDirectoryName(preference));File.WriteAllText(preference,"dark");}
+            if(!value){Directory.CreateDirectory(Path.GetDirectoryName(preference));File.WriteAllText(preference,"light");}
             else File.Delete(preference);
         }catch(Exception e){MessageBox.Show(form,e.Message,"SAKI");}
         Dark=value;form.SuspendLayout();
@@ -847,6 +847,282 @@ sealed class SakiToolbarToggle:CheckBox
     }
 }
 
+sealed class SakiSessionRenderer : ToolStripProfessionalRenderer
+{
+    internal SakiSessionRenderer(){RoundedEdges=false;}
+    internal static void AnchorMenu(ToolStripDropDownButton item)
+    {
+        var menu=item.DropDown;
+        if(!menu.Visible || item.Owner==null)return;
+        var anchor=item.Owner.PointToScreen(item.Bounds.Location);
+        var screen=Screen.FromPoint(anchor).WorkingArea;
+        int x=Math.Max(screen.Left,Math.Min(screen.Right-menu.Width,anchor.X));
+        int y=anchor.Y-menu.Height-2;
+        if(y<screen.Top)y=Math.Min(screen.Bottom-menu.Height,anchor.Y+item.Height+2);
+        menu.Location=new Point(x,Math.Max(screen.Top,y));
+    }
+    static Color Surface {get{return SakiTheme.Dark ? Color.FromArgb(43,43,43) : Color.White;}}
+    static Color Edge {get{return SakiTheme.Dark ? Color.FromArgb(121,121,121) : Color.FromArgb(149,149,149);}}
+    protected override void OnRenderToolStripBackground(ToolStripRenderEventArgs e){e.Graphics.Clear(Surface);}
+    protected override void OnRenderImageMargin(ToolStripRenderEventArgs e){}
+    protected override void OnRenderToolStripBorder(ToolStripRenderEventArgs e)
+    {
+        using(var pen=new Pen(Edge))e.Graphics.DrawRectangle(pen,0,0,e.ToolStrip.Width-1,e.ToolStrip.Height-1);
+    }
+    protected override void OnRenderMenuItemBackground(ToolStripItemRenderEventArgs e)
+    {
+        if(e.Item.Selected && e.Item.Enabled)
+            using(var b=new SolidBrush(Color.FromArgb(177,0,86)))
+                e.Graphics.FillRectangle(b,2,0,e.Item.Width-4,e.Item.Height);
+    }
+    protected override void OnRenderItemText(ToolStripItemTextRenderEventArgs e)
+    {
+        e.TextColor=e.Item.Selected && e.Item.Enabled ? Color.White : SakiField.Ink(e.Item.Enabled);
+        base.OnRenderItemText(e);
+    }
+    protected override void OnRenderSeparator(ToolStripSeparatorRenderEventArgs e)
+    {
+        int y=e.Item.Height/2;
+        using(var p=new Pen(Edge))e.Graphics.DrawLine(p,9,y,e.Item.Width-10,y);
+    }
+    protected override void OnRenderItemCheck(ToolStripItemImageRenderEventArgs e)
+    {
+        var r=e.ImageRectangle;
+        using(var p=new Pen(e.Item.Selected ? Color.White : SakiField.Ink(e.Item.Enabled),2)){
+            int x=r.Left+r.Width/2,y=r.Top+r.Height/2;
+            e.Graphics.DrawLine(p,x-5,y,x-2,y+3);
+            e.Graphics.DrawLine(p,x-2,y+3,x+5,y-4);
+        }
+    }
+}
+
+sealed class SakiGalleryScroll : Control
+{
+    int position,grab=-1;
+    bool hot;
+    internal int Maximum,LargeChange,SmallChange;
+    internal event EventHandler ValueChanged;
+    internal int Limit {get{return Math.Max(0,Maximum-LargeChange+1);}}
+    internal int Value
+    {
+        get{return position;}
+        set{
+            int next=Math.Max(0,Math.Min(Limit,value));
+            if(next==position)return;
+            position=next;
+            Invalidate();
+            if(ValueChanged!=null)ValueChanged(this,EventArgs.Empty);
+        }
+    }
+    internal SakiGalleryScroll()
+    {
+        DoubleBuffered=true;
+        ResizeRedraw=true;
+        TabStop=true;
+        AccessibleRole=AccessibleRole.ScrollBar;
+    }
+    Rectangle Thumb()
+    {
+        int track=Math.Max(1,Height-6);
+        int size=Math.Min(track,Math.Max(32,(int)Math.Round(track*(double)LargeChange/(Maximum+1.0))));
+        int y=Limit==0 ? 0 : (int)Math.Round((track-size)*(double)position/Limit);
+        int inset=Math.Max(2,(int)Math.Round(Width*(grab>=0||hot ? .16 : .28)));
+        return new Rectangle(inset,3+y,Math.Max(1,Width-2*inset),size);
+    }
+    protected override void OnPaint(PaintEventArgs e)
+    {
+        var g=e.Graphics;
+        var r=Thumb();
+        bool dark=SakiTheme.Dark;
+        g.Clear(dark ? Color.FromArgb(48,48,48) : Color.FromArgb(239,239,239));
+        int tone=dark ? (grab>=0 ? 205 : hot ? 175 : 144) : (grab>=0 ? 74 : hot ? 100 : 132);
+        int d=Math.Min(r.Height,r.Width);
+        using(var path=new System.Drawing.Drawing2D.GraphicsPath())
+        using(var brush=new SolidBrush(Color.FromArgb(tone,tone,tone))){
+            path.AddArc(r.Left,r.Top,r.Width,d,180,180);
+            path.AddArc(r.Left,r.Bottom-d,r.Width,d,0,180);
+            path.CloseFigure();
+            g.SmoothingMode=System.Drawing.Drawing2D.SmoothingMode.AntiAlias;
+            g.FillPath(brush,path);
+        }
+    }
+    protected override void OnMouseDown(MouseEventArgs e)
+    {
+        base.OnMouseDown(e);
+        if(e.Button!=MouseButtons.Left)return;
+        Focus();
+        var r=Thumb();
+        if(e.Y<r.Top)Value-=LargeChange;
+        else if(e.Y>=r.Bottom)Value+=LargeChange;
+        else {grab=e.Y-r.Top;Capture=true;Invalidate();}
+    }
+    protected override void OnMouseMove(MouseEventArgs e)
+    {
+        base.OnMouseMove(e);
+        if(grab<0 || !Capture)return;
+        int travel=Math.Max(1,Height-6-Thumb().Height);
+        Value=(int)Math.Round(Limit*(double)Math.Max(0,Math.Min(travel,e.Y-3-grab))/travel);
+    }
+    protected override void OnMouseUp(MouseEventArgs e){base.OnMouseUp(e);Capture=false;grab=-1;Invalidate();}
+    protected override void OnMouseCaptureChanged(EventArgs e){base.OnMouseCaptureChanged(e);if(!Capture){grab=-1;Invalidate();}}
+    protected override void OnMouseEnter(EventArgs e){base.OnMouseEnter(e);hot=true;Invalidate();}
+    protected override void OnMouseLeave(EventArgs e){base.OnMouseLeave(e);hot=false;Invalidate();}
+    protected override bool ProcessCmdKey(ref Message msg,Keys key)
+    {
+        switch(key){
+            case Keys.Up:Value-=SmallChange;break;
+            case Keys.Down:Value+=SmallChange;break;
+            case Keys.PageUp:Value-=LargeChange;break;
+            case Keys.PageDown:Value+=LargeChange;break;
+            case Keys.Home:Value=0;break;
+            case Keys.End:Value=Limit;break;
+            default:return base.ProcessCmdKey(ref msg,key);
+        }
+        return true;
+    }
+}
+
+sealed class SakiWindowBar : Panel
+{
+    readonly Form window;
+    readonly PictureBox logo;
+    readonly SakiThemeButton theme;
+    readonly Button minimize,resize,close;
+    Rectangle saved,start;
+    Point origin;
+    bool maximized,moving;
+    AnchorStyles edges;
+    const int Grip=5;
+
+    internal SakiWindowBar(Form form,PictureBox brand,SakiThemeButton toggle)
+    {
+        window=form;logo=brand;theme=toggle;
+        theme.Dock=DockStyle.None;
+        Controls.Add(logo);Controls.Add(theme);
+        minimize=Command(SakiProText.T("Minimize","Minimizar"),delegate{window.WindowState=FormWindowState.Minimized;});
+        resize=Command(SakiProText.T("Maximize","Maximizar"),ToggleSize);
+        close=Command(SakiProText.T("Close","Fechar"),window.Close);
+        EnableMove(this);EnableMove(logo);
+        window.Padding=new Padding(Grip);
+        window.MouseDown+=BeginResize;
+        window.MouseMove+=ResizeWindow;
+        window.MouseLeave+=delegate{if(edges==AnchorStyles.None)window.Cursor=Cursors.Default;};
+        window.MouseCaptureChanged+=delegate{if(!window.Capture)edges=AnchorStyles.None;};
+        window.MouseUp+=delegate{edges=AnchorStyles.None;window.Capture=false;window.Cursor=Cursors.Default;};
+        window.Shown+=delegate{if(!maximized)ToggleSize();};
+    }
+    Button Command(string label,Action action)
+    {
+        var button=new Button{AccessibleName=label,FlatStyle=FlatStyle.Flat,TabStop=false,UseVisualStyleBackColor=false};
+        button.FlatAppearance.BorderSize=0;
+        button.Click+=delegate{action();};
+        button.Paint+=DrawIcon;
+        Controls.Add(button);
+        return button;
+    }
+    void DrawIcon(object sender,PaintEventArgs e)
+    {
+        var button=(Button)sender;
+        int x=button.Width/2,y=button.Height/2,d=Math.Max(4,button.Width/9);
+        bool over=button.ClientRectangle.Contains(button.PointToClient(Cursor.Position));
+        if(over && button==close)e.Graphics.Clear(Color.FromArgb(196,38,62));
+        using(var pen=new Pen(over && button==close ? Color.White : SakiField.Ink(true),1.25f)){
+            if(button==minimize)e.Graphics.DrawLine(pen,x-d,y,x+d,y);
+            else if(button==close){
+                e.Graphics.DrawLine(pen,x-d,y-d,x+d,y+d);
+                e.Graphics.DrawLine(pen,x-d,y+d,x+d,y-d);
+            }else if(maximized){
+                e.Graphics.DrawRectangle(pen,x-d,y-d+2,2*d-2,2*d-2);
+                e.Graphics.DrawLines(pen,new[]{new Point(x-d+2,y-d+2),new Point(x-d+2,y-d),new Point(x+d,y-d),new Point(x+d,y+d-2),new Point(x+d-2,y+d-2)});
+            }else e.Graphics.DrawRectangle(pen,x-d,y-d,d*2,d*2);
+        }
+    }
+    protected override void OnResize(EventArgs e)
+    {
+        base.OnResize(e);
+        if(close==null)return;
+        int w=Math.Max(28,Math.Min(Width/8,Font.Height*3)),h=Math.Min(Height,Font.Height*3);
+        close.SetBounds(Width-w,0,w,h);
+        resize.SetBounds(Width-2*w,0,w,h);
+        minimize.SetBounds(Width-3*w,0,w,h);
+        int toggleWidth=Math.Max(38,Font.Height*5/2);
+        int brandWidth=Math.Min((int)Math.Round(160*Font.Height/15.0),Math.Max(1,minimize.Left-toggleWidth-10));
+        logo.SetBounds(3,0,brandWidth,Height);
+        theme.SetBounds(logo.Right+4,0,toggleWidth,Height);
+    }
+    void ToggleSize()
+    {
+        if(!maximized)saved=window.Bounds;
+        maximized=!maximized;
+        window.SuspendLayout();
+        window.Padding=new Padding(maximized ? 0 : Grip);
+        window.Bounds=maximized ? Screen.FromControl(window).WorkingArea : saved;
+        window.ResumeLayout(true);
+        resize.AccessibleName=maximized ? SakiProText.T("Restore","Restaurar") : SakiProText.T("Maximize","Maximizar");
+        resize.Invalidate();
+    }
+    internal void EnableMove(Control surface)
+    {
+        surface.MouseDoubleClick+=delegate(object sender,MouseEventArgs e){if(e.Button==MouseButtons.Left)ToggleSize();};
+        surface.MouseDown+=delegate(object sender,MouseEventArgs e){
+            if(e.Button!=MouseButtons.Left || e.Clicks!=1)return;
+            origin=Cursor.Position;start=window.Bounds;
+            moving=true;surface.Capture=true;
+        };
+        surface.MouseMove+=MoveWindow;
+        surface.MouseUp+=delegate{moving=false;surface.Capture=false;};
+        surface.MouseCaptureChanged+=delegate{if(!surface.Capture)moving=false;};
+    }
+    void MoveWindow(object sender,MouseEventArgs e)
+    {
+        if(!moving || e.Button!=MouseButtons.Left)return;
+        Point now=Cursor.Position;
+        if(maximized){
+            if(Math.Abs(now.X-origin.X)+Math.Abs(now.Y-origin.Y)<5)return;
+            int dx=(int)((origin.X-start.X)*(double)saved.Width/start.Width);
+            int dy=origin.Y-start.Y;
+            ToggleSize();
+            start=new Rectangle(now.X-dx,now.Y-dy,window.Width,window.Height);
+            origin=now;
+        }
+        var area=Screen.FromPoint(now).WorkingArea;
+        window.Location=new Point(start.X+now.X-origin.X,Math.Max(area.Top,start.Y+now.Y-origin.Y));
+    }
+    AnchorStyles At(Point p)
+    {
+        AnchorStyles side=p.X<Grip ? AnchorStyles.Left : p.X>=window.ClientSize.Width-Grip ? AnchorStyles.Right : AnchorStyles.None;
+        if(p.Y<Grip)side|=AnchorStyles.Top;
+        if(p.Y>=window.ClientSize.Height-Grip)side|=AnchorStyles.Bottom;
+        return side;
+    }
+    void BeginResize(object sender,MouseEventArgs e)
+    {
+        if(maximized || e.Button!=MouseButtons.Left)return;
+        edges=At(e.Location);start=window.Bounds;origin=Cursor.Position;
+        window.Capture=edges!=AnchorStyles.None;
+    }
+    void ResizeWindow(object sender,MouseEventArgs e)
+    {
+        if(maximized)return;
+        if(edges==AnchorStyles.None){
+            var side=At(e.Location);
+            bool horizontal=(side&(AnchorStyles.Left|AnchorStyles.Right))!=0;
+            bool vertical=(side&(AnchorStyles.Top|AnchorStyles.Bottom))!=0;
+            bool diagonal=side==(AnchorStyles.Left|AnchorStyles.Top)||side==(AnchorStyles.Right|AnchorStyles.Bottom);
+            window.Cursor=horizontal&&vertical ? (diagonal ? Cursors.SizeNWSE : Cursors.SizeNESW) :
+                horizontal ? Cursors.SizeWE : vertical ? Cursors.SizeNS : Cursors.Default;
+            return;
+        }
+        int dx=Cursor.Position.X-origin.X,dy=Cursor.Position.Y-origin.Y;
+        int l=start.Left,t=start.Top,r=start.Right,b=start.Bottom;
+        if((edges&AnchorStyles.Left)!=0)l=Math.Min(r-window.MinimumSize.Width,l+dx);
+        if((edges&AnchorStyles.Right)!=0)r=Math.Max(l+window.MinimumSize.Width,r+dx);
+        if((edges&AnchorStyles.Top)!=0)t=Math.Min(b-window.MinimumSize.Height,t+dy);
+        if((edges&AnchorStyles.Bottom)!=0)b=Math.Max(t+window.MinimumSize.Height,b+dy);
+        window.Bounds=Rectangle.FromLTRB(l,t,r,b);
+    }
+}
+
 sealed class SakiPhotoEditorForm : SakiWindow
 {
     #region State and initialization
@@ -858,7 +1134,8 @@ sealed class SakiPhotoEditorForm : SakiWindow
     bool[] failedSlots=new bool[InitialSlotCount];
     string[] slotKeys=new string[InitialSlotCount];
     Rectangle[] slotBounds=new Rectangle[InitialSlotCount];
-    readonly VScrollBar galleryScroll=new VScrollBar{Dock=DockStyle.Left,Visible=false};
+    SakiWindowBar windowBar;
+    readonly SakiGalleryScroll galleryScroll=new SakiGalleryScroll{Dock=DockStyle.Left,Visible=false};
     readonly System.Windows.Forms.Timer galleryLoadTimer=new System.Windows.Forms.Timer{Interval=25};
     Panel galleryHost;
     bool galleryReady,arrangingGallery,syncingScroll;
@@ -926,7 +1203,7 @@ sealed class SakiPhotoEditorForm : SakiWindow
     readonly SakiPhotoSlider hueSat=new SakiPhotoSlider(SakiProText.T("Range sat.","Sat. da faixa"),-100,100,0,1);
     readonly SakiPhotoSlider hueLight=new SakiPhotoSlider(SakiProText.T("Lightness","Luminosidade"),-100,100,0,1);
     readonly SakiPhotoSlider hueOverlap=new SakiPhotoSlider(SakiProText.T("Overlap (%)","Sobreposição (%)"),0,100,0,1);
-    readonly ComboBox hueRange=new ComboBox {DropDownStyle=ComboBoxStyle.DropDownList};
+    readonly ComboBox hueRange=new SakiChoice {DropDownStyle=ComboBoxStyle.DropDownList};
     readonly SakiPhotoSlider strength = new SakiPhotoSlider(SakiText.Strength,0,100,100,1);
     readonly SakiPhotoCurve curve = new SakiPhotoCurve { Dock=DockStyle.Fill };
     readonly SakiPhotoSlider black = new SakiPhotoSlider(SakiProText.T("Black point","Ponto preto"),0,254,0,1);
@@ -1263,14 +1540,16 @@ sealed class SakiPhotoEditorForm : SakiWindow
     internal SakiPhotoEditorForm(List<string> files,SakiWorkspace.Session saved=null)
     {
         paths = new List<string>(files);
+        photoIds=new int[paths.Count];
+        for(int i=0;i<paths.Count;i++)photoIds[i]=nextPhotoId++;
         for(int i=0;i<SlotCount;i++)slotPhotos[i]=-1;
         Text="SAKI | Absolute CINEMA! - "+paths.Count+SakiText.Images2+(paths.Exists(SakiRaw.IsRaw)?" | RAW Float32 (CPU)":"");
         StartPosition=FormStartPosition.CenterScreen; BackColor=Color.White;
         Font=new Font("Segoe UI",9f); AutoScaleMode=AutoScaleMode.Font;
         Rectangle work=Screen.FromPoint(Cursor.Position).WorkingArea;
         ClientSize=new Size(Math.Min(1200,Math.Max(680,work.Width-70)),Math.Min(960,Math.Max(480,work.Height-70)));
-        MinimumSize=new Size(990,660);
-        WindowState=FormWindowState.Maximized;
+        MinimumSize=new Size(Math.Min(work.Width,990),Math.Min(work.Height,660));
+        FormBorderStyle=FormBorderStyle.None;
         LoadEditorIcon();
         BuildLayout(); WireEvents();
         neutralLook=new SakiHistoryState(Snapshot(false),curve.CapturePoints()).Detach();
@@ -1312,13 +1591,15 @@ sealed class SakiPhotoEditorForm : SakiWindow
     }
     void BuildLayout()
     {
-        TableLayoutPanel root=new TableLayoutPanel { Dock=DockStyle.Fill, ColumnCount=1, RowCount=2, Padding=new Padding(0,12,12,12), BackColor=Color.White };
+        TableLayoutPanel root=new TableLayoutPanel { Dock=DockStyle.Fill, ColumnCount=1, RowCount=2, Padding=new Padding(0,0,0,8), BackColor=Color.White };
         root.ColumnStyles.Add(new ColumnStyle(SizeType.Percent,100)); root.RowStyles.Add(new RowStyle(SizeType.Percent,100)); root.RowStyles.Add(new RowStyle(SizeType.Absolute,48));
-        body=new Panel{Dock=DockStyle.Fill,Margin=new Padding(0,3,3,3)};
+        body=new Panel{Dock=DockStyle.Fill,Margin=new Padding(0,0,0,3)};
         BuildPreview();BuildControls();
-        body.Controls.Add(previewLayout);body.Controls.Add(controlHost);
+        body.Controls.Add(previewLayout);body.Controls.Add(controlHost);body.Controls.Add(windowBar);
+        windowBar.EnableMove(toolsBar);
+        windowBar.EnableMove(selectionLabel);
         root.Controls.Add(body,0,0);
-        var footer=new TableLayoutPanel{Dock=DockStyle.Fill,ColumnCount=6,RowCount=1,Margin=new Padding(4,2,0,2)};
+        var footer=new TableLayoutPanel{Dock=DockStyle.Fill,ColumnCount=6,RowCount=1,Margin=new Padding(4,2,10,2)};
         footer.RowStyles.Add(new RowStyle(SizeType.Percent,100));
         footer.ColumnStyles.Add(new ColumnStyle(SizeType.Absolute,266));
         footer.ColumnStyles.Add(new ColumnStyle(SizeType.Percent,100));
@@ -1440,12 +1721,14 @@ sealed class SakiPhotoEditorForm : SakiWindow
         tips.SetToolTip(straightenButton,SakiText.CorrectTheSelectedPhotographSHorizon);
         tips.SetToolTip(compare,SakiText.CompareTheOriginalAndEditedPreview);
         previewGrid=new Panel {Dock=DockStyle.Fill,BackColor=Color.White,Margin=Padding.Empty,AutoScroll=false};
+        BindGalleryDrag();
         for(int i=0;i<SlotCount;i++)CreateGalleryTile(i);
         previewGrid.SizeChanged += delegate {LayoutPreviewTiles();};
         photoPane=new SakiPreviewPane(metadata);
         galleryHost=new Panel{Dock=DockStyle.Fill,BackColor=Color.White,Margin=Padding.Empty};
         galleryHost.Controls.Add(previewGrid);galleryHost.Controls.Add(galleryScroll);
-        galleryScroll.Width=SystemInformation.VerticalScrollBarWidth;
+        galleryScroll.Width=Math.Max(14,(int)Math.Round(14*Font.Height/15.0));
+        galleryScroll.MouseWheel+=GalleryWheel;
         galleryScroll.AccessibleName=SakiText.GalleryScrollTip;
         tips.SetToolTip(galleryScroll,SakiText.GalleryScrollTip);
         previewGrid.MouseWheel+=GalleryWheel;
@@ -1503,6 +1786,7 @@ sealed class SakiPhotoEditorForm : SakiWindow
     }
     protected override bool ProcessCmdKey(ref Message msg,Keys keyData)
     {
+        if(dragImage!=null){if(keyData==Keys.Escape)EndGalleryDrag();return true;}
         if(keyData==Keys.Escape){DismissView();return true;}
         if(keyData==(Keys.Control|Keys.C)||keyData==(Keys.Control|Keys.V)){
             Control focus=ActiveControl;
@@ -1550,7 +1834,7 @@ sealed class SakiPhotoEditorForm : SakiWindow
         return index<0||index>=paths.Count?-1:Array.IndexOf(slotPhotos,index);
     }
     int BlockCount(){return Math.Max(1,(paths.Count+BlockSize-1)/BlockSize);}
-    int ScrollLimit(){return Math.Max(0,galleryScroll.Maximum-galleryScroll.LargeChange+1);}
+    int ScrollLimit(){return galleryScroll.Limit;}
     void SetScrollGeometry(int target)
     {
         syncingScroll=true;
@@ -1558,6 +1842,7 @@ sealed class SakiPhotoEditorForm : SakiWindow
             galleryHeight=Math.Max(1,previewGrid.ClientSize.Height);
             galleryScroll.Maximum=Math.Max(0,galleryGeometry.TotalHeight-1);
             galleryScroll.LargeChange=galleryHeight;
+            galleryScroll.Invalidate();
             galleryScroll.SmallChange=Math.Max(1,galleryHeight/12);
             galleryScroll.Value=Math.Max(0,Math.Min(ScrollLimit(),target));
             page=galleryGeometry.BlockAt(galleryScroll.Value);
@@ -1796,8 +2081,8 @@ sealed class SakiPhotoEditorForm : SakiWindow
     void BuildPrimaryControls(SakiPhotoControlStack stack)
     {
         PictureBox logo=new PictureBox {Image=cinemaLogo=SakiCinemaLogo.Create(),SizeMode=PictureBoxSizeMode.Zoom,BackColor=Color.White};
-        var heading=new Panel();var theme=new SakiThemeButton();
-        logo.Dock=DockStyle.Fill;heading.Controls.Add(logo);heading.Controls.Add(theme);
+        var theme=new SakiThemeButton();
+        windowBar=new SakiWindowBar(this,logo,theme);
         tips.SetToolTip(theme,theme.AccessibleName);
         theme.Click+=delegate{SakiTheme.Toggle(this);UpdateSelection();};
         var negative=new Bitmap(cinemaLogo.Width,cinemaLogo.Height);
@@ -1808,7 +2093,6 @@ sealed class SakiPhotoEditorForm : SakiWindow
         }
         logo.BackColorChanged+=delegate{logo.Image=SakiTheme.Dark?negative:cinemaLogo;};
         logo.Disposed+=delegate{negative.Dispose();};
-        AddRow(stack,heading,74);
         Button browse=new Button {Text="🎞 PhotoGRAM/Absolute CINEMA!",BackColor=Color.FromArgb(192,0,108),ForeColor=Color.White,FlatStyle=FlatStyle.Flat};
         browse.FlatAppearance.BorderSize=0;browse.Click += delegate { BrowsePresets(); };AddRow(stack,browse,28);
         AddRow(stack,presetName,18);AddRow(stack,strength,23);
@@ -1818,21 +2102,23 @@ sealed class SakiPhotoEditorForm : SakiWindow
         engineHeader.Controls.Add(Heading(SakiText.Controls),0,0);engineHeader.Controls.Add(gpu,1,0);AddRow(stack,engineHeader,20);
         tips.SetToolTip(gpu,SakiText.UseOpenclGpuWhenAvailableUncheck);
         TableLayoutPanel curveHeader=new TableLayoutPanel {ColumnCount=3,RowCount=1,Margin=Padding.Empty};
-        curveHeader.RowStyles.Add(new RowStyle(SizeType.Percent,100));curveHeader.ColumnStyles.Add(new ColumnStyle(SizeType.Percent,42));curveHeader.ColumnStyles.Add(new ColumnStyle(SizeType.Percent,58));curveHeader.ColumnStyles.Add(new ColumnStyle(SizeType.Absolute,58));
+        curveHeader.RowStyles.Add(new RowStyle(SizeType.Percent,100));curveHeader.ColumnStyles.Add(new ColumnStyle(SizeType.Percent,42));curveHeader.ColumnStyles.Add(new ColumnStyle(SizeType.Percent,58));curveHeader.ColumnStyles.Add(new ColumnStyle(SizeType.Absolute,Math.Max(76,TextRenderer.MeasureText(SakiText.Reset,Font).Width+16)));
         Label curveLabel=new Label {Text=SakiProText.T("Curves","Curvas"),Dock=DockStyle.Fill,TextAlign=ContentAlignment.MiddleLeft};
-        ComboBox channel=new ComboBox {DropDownStyle=ComboBoxStyle.DropDownList,Dock=DockStyle.Fill,Margin=Padding.Empty};
+        ComboBox channel=new SakiChoice {DropDownStyle=ComboBoxStyle.DropDownList,Dock=DockStyle.Fill,Margin=Padding.Empty};
         channel.Items.AddRange(new object[]{"RGB (master)",SakiText.Red,SakiText.Green,SakiText.Blue});channel.SelectedIndex=0;
         channel.SelectedIndexChanged += delegate {curve.Channel=channel.SelectedIndex;};
-        Button resetCurve=new Button {Text=SakiText.Reset,Dock=DockStyle.Fill,Margin=new Padding(2,0,0,0)};resetCurve.Click += delegate {curve.ResetChannel();};
+        Button resetCurve=new Button {Text=SakiText.Reset,Dock=DockStyle.Fill,FlatStyle=FlatStyle.Flat,Margin=new Padding(3,0,0,1)};
+        resetCurve.FlatAppearance.BorderColor=Color.Gray;
+        resetCurve.Click += delegate {curve.ResetChannel();};
         curveHeader.Controls.Add(curveLabel,0,0);curveHeader.Controls.Add(channel,1,0);curveHeader.Controls.Add(resetCurve,2,0);AddRow(stack,curveHeader,25);
         curve.MinimumSize=new Size(180,76);AddRow(stack,curve,82);tips.SetToolTip(curve,SakiText.ClickDragPointsRightClickTo);
-        AddRow(stack,Heading("Levels"),18);AddRow(stack,black,23);AddRow(stack,white,23);AddRow(stack,gamma,23);
+        AddRow(stack,Heading(SakiProText.T("Levels","Níveis")),18);AddRow(stack,black,23);AddRow(stack,white,23);AddRow(stack,gamma,23);
     }
     void BuildSecondaryControls(SakiPhotoControlStack stack)
     {
         AddRow(stack,brightness,23);AddRow(stack,contrast,23);AddRow(stack,saturation,23);AddRow(stack,exposure,23);
         AddRow(stack,smartPhotometry,23);tips.SetToolTip(smartPhotometry,SakiText.AdaptiveLocalExposureCorrectionProtectsDeep);
-        AddRow(stack,Heading("Hue / Saturation"),18);
+        AddRow(stack,Heading(SakiProText.T("Hue / Saturation","Matiz / Saturação")),18);
         hueRange.Items.AddRange(new object[]{SakiProText.T("Master","Geral"),SakiText.Red,SakiProText.T("Yellow","Amarelo"),SakiText.Green,SakiProText.T("Cyan","Ciano"),SakiText.Blue,"Magenta"});hueRange.SelectedIndex=0;AddRow(stack,hueRange,25);
         AddRow(stack,hueShift,23);AddRow(stack,hueSat,23);AddRow(stack,hueLight,23);AddRow(stack,hueOverlap,23);
         AddRow(stack,Heading(SakiText.AdvancedAdjustments),18);
@@ -1883,40 +2169,44 @@ sealed class SakiPhotoEditorForm : SakiWindow
     }
     void ArrangeControls()
     {
-        if(arrangingControls||body==null||controlHost==null||primaryControls==null||secondaryControls==null||closed)return;
+        if(arrangingControls||body==null||controlHost==null||windowBar==null||primaryControls==null||secondaryControls==null||closed)return;
         if(body.ClientSize.Width<2||body.ClientSize.Height<2||WindowState==FormWindowState.Minimized)return;
         arrangingControls=true;
         try {
             float normalScale=Math.Max(1f,Font.Height/15f);
+            int header=Math.Min((int)Math.Round(98*normalScale),Math.Max(64,body.ClientSize.Height/8));
+            int room=Math.Max(1,body.ClientSize.Height-header);
             float scale=normalScale;
             float minimumScale=Math.Min(normalScale,Math.Max(.94f,(Font.Height+5)/23f));
             int gap=Math.Max(2,(int)Math.Round(4*normalScale));
             int first=primaryControls.RequiredHeight(scale),second=secondaryControls.RequiredHeight(scale);
-            while(first+second+gap>body.ClientSize.Height && scale>minimumScale+.001f) {
+            while(first+second+gap>room && scale>minimumScale+.001f) {
                 scale=Math.Max(minimumScale,scale-.02f);
                 first=primaryControls.RequiredHeight(scale);second=secondaryControls.RequiredHeight(scale);
             }
-            bool single=body.ClientSize.Height>=first+second+gap;
+            bool single=room>=first+second+gap;
             if(!single){
                 scale=normalScale;
                 do{
                     first=primaryControls.RequiredHeight(scale);second=secondaryControls.RequiredHeight(scale);
-                    if(Math.Max(first,second)<=body.ClientSize.Height||scale<=minimumScale+.001f)break;
+                    if(Math.Max(first,second)<=room||scale<=minimumScale+.001f)break;
                     scale=Math.Max(minimumScale,scale-.02f);
                 }while(true);
             }
-            int desired=(int)Math.Round((single?350:580)*normalScale);
+            int desired=12+(int)Math.Round((single?350:580)*normalScale);
             int available=Math.Min(desired,Math.Max(1,body.ClientSize.Width-370));
             int boundary=body.ClientSize.Width-available;
-            previewLayout.SetBounds(0,0,Math.Max(1,boundary-12),body.ClientSize.Height);
-            controlHost.SetBounds(boundary,0,available,body.ClientSize.Height);
+            previewLayout.SetBounds(0,10,Math.Max(1,boundary-12),Math.Max(1,body.ClientSize.Height-10));
+            windowBar.SetBounds(boundary,0,available,header);
+            controlHost.SetBounds(boundary,header,Math.Max(1,available-12),room);
+            available=controlHost.Width;
             ArrangeTools();
             int required=single?first+gap+second:Math.Max(first,second);
-            bool scroll=required>body.ClientSize.Height;
+            bool scroll=required>room;
             if(controlHost.AutoScroll!=scroll)controlHost.AutoScroll=scroll;
             controlHost.AutoScrollMinSize=scroll?new Size(0,required):Size.Empty;
             if(scroll)available=Math.Max(1,available-SystemInformation.VerticalScrollBarWidth);
-            int top=scroll?Math.Max(body.ClientSize.Height-required,Math.Min(0,controlHost.AutoScrollPosition.Y)):0;
+            int top=scroll?Math.Max(room-required,Math.Min(0,controlHost.AutoScrollPosition.Y)):0;
             if(single){
                 primaryControls.SetBounds(0,top,available,first);
                 secondaryControls.SetBounds(0,top+first+gap,available,second);
@@ -1934,6 +2224,198 @@ sealed class SakiPhotoEditorForm : SakiWindow
 
     #region Selection and context menus
 
+    // Stable identities let an edit and a move share the same undo timeline.
+    int[] photoIds;
+    int nextPhotoId;
+    readonly System.Windows.Forms.Timer edgeTimer=new System.Windows.Forms.Timer{Interval=32};
+    int dragSource=-1,insertAt=-1;
+    Point dragOrigin;
+    Bitmap dragImage;
+    Rectangle ghostBounds,dropLine;
+    bool dragGroup;
+
+    void BindGalleryDrag()
+    {
+        previewGrid.MouseMove+=delegate(object sender,MouseEventArgs e){
+            if(dragImage!=null)PlaceDrop(e.Location);
+        };
+        previewGrid.MouseUp+=delegate(object sender,MouseEventArgs e){
+            if(dragImage==null||e.Button!=MouseButtons.Left)return;
+            PlaceDrop(e.Location);
+            int source=dragSource,target=insertAt;
+            bool group=dragGroup;
+            EndGalleryDrag();
+            if(target>=0&&!closed&&!pageLoading)MovePhotos(source,target,group);
+        };
+        previewGrid.MouseCaptureChanged+=delegate{
+            if(dragImage!=null&&!previewGrid.Capture)EndGalleryDrag();
+        };
+        previewGrid.Paint+=PaintDrag;
+        edgeTimer.Tick+=delegate{
+            Point p=previewGrid.PointToClient(Cursor.Position);
+            if(!previewGrid.ClientRectangle.Contains(p))return;
+            int edge=Math.Min(56,previewGrid.Height/4);
+            int delta=Math.Min(0,p.Y-edge)+Math.Max(0,p.Y-previewGrid.Height+edge);
+            if(delta!=0){galleryScroll.Value+=delta/2;PlaceDrop(p);}
+        };
+    }
+    void BindPhotoDrag(int slot,SakiComparePictureBox picture)
+    {
+        picture.MouseDown+=delegate(object sender,MouseEventArgs e){
+            dragSource=-1;
+            if(e.Button!=MouseButtons.Left||e.Clicks!=1||pageLoading||paths.Count<2||picture.Image==null)return;
+            dragOrigin=picture.PointToScreen(e.Location);
+            dragSource=PhotoAt(slot);
+        };
+        picture.MouseUp+=delegate{if(dragImage==null)dragSource=-1;};
+        picture.MouseMove+=delegate(object sender,MouseEventArgs e){
+            if(dragSource<0||dragImage!=null||e.Button!=MouseButtons.Left||!picture.Capture||
+                PhotoAt(slot)!=dragSource||picture.Image==null||pageLoading)return;
+            Point p=picture.PointToScreen(e.Location);
+            Size threshold=SystemInformation.DragSize;
+            if(Math.Abs(p.X-dragOrigin.X)<threshold.Width&&Math.Abs(p.Y-dragOrigin.Y)<threshold.Height)return;
+            dragGroup=batch.IsSelected(dragSource)&&batch.Count>1&&batch.Count<paths.Count;
+            dragImage=DragThumbnail(picture.Image,dragGroup?batch.Count:1);
+            previewGrid.Capture=true;
+            PlaceDrop(previewGrid.PointToClient(p));
+            edgeTimer.Start();
+        };
+        picture.GalleryOverlay=PaintDrag;
+        captions[slot].Paint+=PaintDrag;
+    }
+    static Bitmap DragThumbnail(Image photo,int count)
+    {
+        double scale=108.0/Math.Max(photo.Width,photo.Height);
+        var thumb=new Bitmap(Math.Max(1,(int)(photo.Width*scale)),Math.Max(1,(int)(photo.Height*scale)));
+        using(var g=Graphics.FromImage(thumb))
+        using(var opacity=new ImageAttributes()){
+            opacity.SetColorMatrix(new ColorMatrix{Matrix33=.78f});
+            g.DrawImage(photo,new Rectangle(Point.Empty,thumb.Size),0,0,photo.Width,photo.Height,GraphicsUnit.Pixel,opacity);
+            g.DrawRectangle(Pens.White,0,0,thumb.Width-1,thumb.Height-1);
+            if(count>1){
+                string label=count.ToString();
+                var font=SystemFonts.MessageBoxFont;
+                g.FillRectangle(Brushes.DeepPink,0,0,g.MeasureString(label,font).Width+8,font.Height+5);
+                g.DrawString(label,font,Brushes.White,3,2);
+            }
+        }
+        return thumb;
+    }
+    void PaintDrag(object sender,PaintEventArgs e)
+    {
+        if(dragImage==null||insertAt<0)return;
+        Point origin=previewGrid.PointToClient(((Control)sender).PointToScreen(Point.Empty));
+        var ghost=ghostBounds;ghost.Offset(-origin.X,-origin.Y);
+        if(ghost.IntersectsWith(e.ClipRectangle))e.Graphics.DrawImageUnscaled(dragImage,ghost.Location);
+        if(sender==previewGrid)e.Graphics.FillRectangle(Brushes.DeepPink,dropLine);
+    }
+    void RefreshDrag()
+    {
+        if(!ghostBounds.IsEmpty){
+            previewGrid.Invalidate(ghostBounds);
+            for(int i=0;i<SlotCount;i++){
+                var tile=previewTiles[i];
+                if(!tile.Visible||!tile.Bounds.IntersectsWith(ghostBounds))continue;
+                var area=ghostBounds;area.Offset(-tile.Left,-tile.Top);
+                views[i].Invalidate(area);
+                if(area.Bottom>=views[i].Height)captions[i].Invalidate();
+            }
+        }
+        if(!dropLine.IsEmpty)previewGrid.Invalidate(dropLine);
+    }
+    void PlaceDrop(Point p)
+    {
+        RefreshDrag();
+        insertAt=-1;dropLine=ghostBounds=Rectangle.Empty;
+        if(!previewGrid.ClientRectangle.Contains(p))return;
+        long nearest=long.MaxValue;
+        for(int i=0;i<SlotCount;i++){
+            if(!SlotVisible(i))continue;
+            var r=previewTiles[i].Bounds;
+            int dx=Math.Max(0,Math.Max(r.Left-p.X,p.X-r.Right));
+            int dy=Math.Max(0,Math.Max(r.Top-p.Y,p.Y-r.Bottom));
+            long distance=(long)dy*(previewGrid.Width+1)+dx;
+            if(distance>=nearest)continue;
+            nearest=distance;
+            bool after=p.X>=r.Left+r.Width/2;
+            insertAt=PhotoAt(i)+(after?1:0);
+            dropLine=new Rectangle(after?r.Right+1:r.Left-5,r.Top,4,r.Height);
+        }
+        ghostBounds=new Rectangle(p.X+12,p.Y+12,dragImage.Width,dragImage.Height);
+        if(ghostBounds.Right>previewGrid.Width)ghostBounds.X=p.X-12-ghostBounds.Width;
+        if(ghostBounds.Bottom>previewGrid.Height)ghostBounds.Y=p.Y-12-ghostBounds.Height;
+        RefreshDrag();
+    }
+    void EndGalleryDrag()
+    {
+        dragSource=insertAt=-1;
+        edgeTimer.Stop();
+        if(dragImage==null)return;
+        dragImage.Dispose();dragImage=null;
+        previewGrid.Capture=false;
+        RefreshDrag();
+        ghostBounds=dropLine=Rectangle.Empty;
+    }
+    void MovePhotos(int source,int target,bool group)
+    {
+        if(source<0||source>=paths.Count||target<0||target>paths.Count)return;
+        if(target==source||target==source+1)return;
+        var moving=new List<int>();
+        var rest=new List<int>();
+        int at=0;
+        for(int i=0;i<paths.Count;i++){
+            if(group?batch.IsSelected(i):i==source)moving.Add(i);
+            else{rest.Add(i);if(i<target)at++;}
+        }
+        rest.InsertRange(at,moving);
+        int unchanged=0;
+        while(unchanged<rest.Count&&rest[unchanged]==unchanged)unchanged++;
+        if(unchanged==rest.Count)return;
+        CommitHistory();
+        ApplyOrder(rest);
+        CommitHistory();
+    }
+    static void RemapIndices(HashSet<int> cache,int[] destination)
+    {
+        var old=new List<int>(cache);cache.Clear();
+        foreach(int i in old)cache.Add(destination[i]);
+    }
+    void ApplyOrder(List<int> order)
+    {
+        int[] destination=new int[order.Count];
+        for(int i=0;i<order.Count;i++)destination[order[i]]=i;
+        gallerySession++;pageRevision++;
+        if(pageWorker!=null&&pageWorker.IsBusy)pageWorker.CancelAsync();
+        if(adjustmentWorker!=null&&adjustmentWorker.IsBusy)adjustmentWorker.CancelAsync();
+        var files=order.ConvertAll(i=>paths[i]);
+        photoIds=order.ConvertAll(i=>photoIds[i]).ToArray();
+        paths.Clear();paths.AddRange(files);
+        batch.Reorder(order,destination);
+        if(panelIndex>=0)panelIndex=destination[panelIndex];
+        if(pendingFocus>=0)pendingFocus=destination[pendingFocus];
+        for(int i=0;i<SlotCount;i++)if(slotPhotos[i]>=0)slotPhotos[i]=destination[slotPhotos[i]];
+        var cached=new List<PageTile>();
+        foreach(int i in parkedOrder)cached.Add(parked[i]);
+        parked.Clear();parkedOrder.Clear();
+        foreach(var tile in cached){
+            tile.Index=destination[tile.Index];parked.Add(tile.Index,tile);parkedOrder.AddLast(tile.Index);
+        }
+        RemapIndices(needsDevelopment,destination);
+        RemapIndices(failedDevelopment,destination);
+        galleryGeometry.Reorder(order);
+        windowStart=windowEnd=-1;
+        LayoutPreviewTiles();
+        UpdateGalleryFocus();UpdateSelection();ScheduleGalleryLoad();
+    }
+    void RestoreOrder(int[] ids)
+    {
+        var positions=new Dictionary<int,int>();
+        for(int i=0;i<photoIds.Length;i++)positions.Add(photoIds[i],i);
+        var order=new List<int>(ids.Length);
+        foreach(int id in ids)order.Add(positions[id]);
+        ApplyOrder(order);
+    }
+
     void BuildPhotoTile(int index,Panel tile)
     {
         var picture=views[index];var caption=captions[index];
@@ -1942,6 +2424,7 @@ sealed class SakiPhotoEditorForm : SakiWindow
             CheckAlign=ContentAlignment.MiddleCenter,AccessibleName=SakiText.SelectPhoto+(index+1)};
         check.Click+=delegate{ToggleTile(index,true,false);};
         picture.MouseWheel+=GalleryWheel;caption.MouseWheel+=GalleryWheel;check.MouseWheel+=GalleryWheel;
+        BindPhotoDrag(index,picture);
         picture.MouseClick+=delegate(object sender,MouseEventArgs e){PhotoClick(picture,index,e);};
         caption.MouseClick+=delegate(object sender,MouseEventArgs e){PhotoClick(caption,index,e);};
         picture.Paint+=delegate(object sender,PaintEventArgs e){
@@ -2057,9 +2540,12 @@ sealed class SakiPhotoEditorForm : SakiWindow
         CommitHistory();
         if(largePreview!=null&&!largePreview.IsDisposed)largePreview.Close();
         int first=paths.Count;
+        var addedIds=new int[additions.Count];
+        for(int i=0;i<addedIds.Length;i++)addedIds[i]=nextPhotoId++;
+        photoIds=SakiBatchFrame.JoinOrder(photoIds,addedIds);
         batch=batch.Append(additions.Count,neutralLook);
         // New photos are not affected by edits made before they joined the session.
-        history=history.ConvertAll(delegate(SakiBatchFrame frame){return frame.Append(additions.Count,neutralLook);});
+        history=history.ConvertAll(delegate(SakiBatchFrame frame){return frame.Append(addedIds,neutralLook);});
         paths.AddRange(additions);
         bulkSelection=true;multiSelect.Checked=multiSelect.Checked||additions.Count>1;bulkSelection=false;
         ReloadSession(first);
@@ -2087,7 +2573,9 @@ sealed class SakiPhotoEditorForm : SakiWindow
         if(focus<0&&keep.Count>0)focus=0;
         var remaining=keep.ConvertAll(delegate(int n){return paths[n];});
         batch=keep.Count==0?new SakiPhotoBatch(0,neutralLook):batch.Subset(keep,focus);
-        history=history.ConvertAll(delegate(SakiBatchFrame frame){return frame.Restrict(keep,removed);});
+        photoIds=keep.ConvertAll(i=>photoIds[i]).ToArray();
+        var keptIds=new HashSet<int>(photoIds);
+        history=history.ConvertAll(frame=>frame.Restrict(keptIds,removed));
         RestoreLocal(history[historyIndex].Local);
         if(keep.Count==0){history.Clear();historyIndex=-1;}
         paths.Clear();paths.AddRange(remaining);
@@ -2114,6 +2602,9 @@ sealed class SakiPhotoEditorForm : SakiWindow
         sessionMenu.DropDownItems.Add(new ToolStripSeparator());
         var remove=AddSessionCommands(sessionMenu.DropDownItems,SessionTargets);
         sessionMenu.DropDownItems.Add(SakiProText.T("Remove downloaded AI models…","Excluir modelos de IA baixados…"),null,delegate{SakiAsset.Manage(this);});
+        sessionMenu.DropDownDirection=ToolStripDropDownDirection.AboveRight;
+        sessionMenu.DropDown.Renderer=new SakiSessionRenderer();
+        sessionMenu.DropDownOpened+=delegate{SakiSessionRenderer.AnchorMenu(sessionMenu);};
         sessionMenu.DropDownOpening+=delegate{
             resume.Enabled=SakiWorkspace.HasLast();
             remove.Enabled=!pageLoading&&SessionTargets().Count>0;
@@ -2220,7 +2711,7 @@ sealed class SakiPhotoEditorForm : SakiWindow
     SakiBatchFrame CurrentFrame()
     {
         var controls=new SakiHistoryState(Snapshot(false),curve.CapturePoints());
-        return new SakiBatchFrame(batch.Preview(panelIndex,controls),controls);
+        return new SakiBatchFrame(batch.Preview(panelIndex,controls),controls,photoIds);
     }
     void ChooseExport()
     {
@@ -3018,6 +3509,14 @@ sealed class SakiPhotoEditorForm : SakiWindow
         CommitHistory();int target=historyIndex+direction;if(target<0||target>=history.Count)return;
         historyIndex=target;
         var saved=history[target];
+        if(!saved.SameOrder(photoIds)){
+            historyPaused=true;
+            try{
+                if(largePreview!=null&&!largePreview.IsDisposed)largePreview.Close();
+                RestoreOrder(saved.Order);
+            }
+            finally{historyPaused=false;}
+        }
         batch.Restore(saved.Looks);RestoreLocal(saved.Local);
         if(panelIndex>=0)DisplayLook(batch.Looks[panelIndex]);
         before.Checked=false;UpdateSelection();UpdateHistoryButtons();QueueRender();
@@ -3127,7 +3626,7 @@ sealed class SakiPhotoEditorForm : SakiWindow
             return;
         }
         using(var dialog=new SakiWindow{Text=recover.AccessibleName,ClientSize=new Size(430,215),StartPosition=FormStartPosition.CenterParent,FormBorderStyle=FormBorderStyle.FixedDialog,MaximizeBox=false,MinimizeBox=false}){
-            var options=new ComboBox{Left=16,Top=48,Width=395,DropDownStyle=ComboBoxStyle.DropDownList};
+            var options=new SakiChoice{Left=16,Top=48,Width=395,DropDownStyle=ComboBoxStyle.DropDownList};
             options.Items.AddRange(new[]{t("Clip","Recortar"),t("Preserve","Preservar"),t("Blend (default)","Mesclar (padrão)")});
             for(int i=3;i<=9;i++)options.Items.Add(t("Rebuild ","Reconstruir ")+i);
             options.SelectedIndex=initial;
@@ -3482,7 +3981,7 @@ sealed class SakiPhotoEditorForm : SakiWindow
     }
     protected override void Dispose(bool disposing)
     {
-        if(disposing&&!closed){closed=true;EndSplash();galleryLoadTimer.Stop();galleryLoadTimer.Dispose();draftClock.Stop();draftClock.Dispose();
+        if(disposing&&!closed){closed=true;EndGalleryDrag();edgeTimer.Dispose();EndSplash();galleryLoadTimer.Stop();galleryLoadTimer.Dispose();draftClock.Stop();draftClock.Dispose();
             if(!draftWorker.IsBusy)draftWorker.Dispose();
             if(pageWorker!=null&&pageWorker.IsBusy)pageWorker.CancelAsync();if(largePreview!=null&&!largePreview.IsDisposed)largePreview.Close();timer.Stop();timer.Dispose();for(int i=0;i<SlotCount;i++)if(views[i]!=null)ClearTile(i);ClearParked();thumbCache.Dispose();largeCache.Dispose();rawCache.Clear();effects.Dispose();exportMenu.Dispose();if(cinemaLogo!=null)cinemaLogo.Dispose();tips.Dispose();}
         base.Dispose(disposing);
@@ -3597,6 +4096,11 @@ sealed class SakiGalleryGeometry
         }
         dirty.Clear();BuildOffsets();
     }
+    internal void Reorder(List<int> order)
+    {
+        var previous=(Size[])sizes.Clone();
+        for(int i=0;i<order.Count;i++)Record(i,previous[order[i]]);
+    }
     internal void Record(int index,Size size)
     {
         if(sizes[index]==size)return;
@@ -3636,28 +4140,338 @@ sealed class SakiGalleryGeometry
     }
 }
 
-sealed class SakiPhotoSlider : UserControl
+static class SakiField
 {
-    readonly TrackBar bar; readonly NumericUpDown number; bool syncing;
+    internal static Color Background { get { return SakiTheme.Dark ? SakiTheme.Field : Color.FromArgb(249,249,249); } }
+    internal static Color Edge { get { return SakiTheme.Dark ? Color.FromArgb(26,26,26) : Color.FromArgb(174,174,174); } }
+    internal static Color Ink(bool enabled)
+    {
+        if(SakiTheme.Dark)return enabled ? SakiTheme.Text : Color.FromArgb(189,189,189);
+        return enabled ? Color.FromArgb(36,36,36) : Color.FromArgb(96,96,96);
+    }
+
+    internal static void Frame(Graphics g,Rectangle bounds,bool focus,int fillWidth)
+    {
+        if(bounds.Width<12 || bounds.Height<10)return;
+        int d=Math.Min(10,bounds.Height/2), right=bounds.Right-1, bottom=bounds.Bottom-1;
+        using(var path=new System.Drawing.Drawing2D.GraphicsPath())
+        using(var brush=new SolidBrush(Background))
+        using(var border=new Pen(focus ? Color.FromArgb(201,42,116) : Edge))
+        {
+            path.AddArc(bounds.X,bounds.Y,d,d,180,90);
+            path.AddArc(right-d,bounds.Y,d,d,270,90);
+            path.AddArc(right-d,bottom-d,d,d,0,90);
+            path.AddArc(bounds.X,bottom-d,d,d,90,90);
+            path.CloseFigure();
+            g.SmoothingMode=System.Drawing.Drawing2D.SmoothingMode.AntiAlias;
+            g.FillPath(brush,path);
+            if(fillWidth>0)
+            {
+                var state=g.Save();
+                g.SetClip(new Rectangle(bounds.X,bounds.Y,fillWidth,bounds.Height));
+                brush.Color=SakiTheme.Dark ? Color.FromArgb(82,82,82) : Color.FromArgb(218,223,228);
+                g.FillPath(brush,path);
+                g.Restore(state);
+            }
+            g.DrawPath(border,path);
+            g.SmoothingMode=System.Drawing.Drawing2D.SmoothingMode.None;
+        }
+    }
+
+    internal static void Caption(Graphics g,string text,Font font,Rectangle area,Color color,bool right)
+    {
+        if(area.Width<=0 || area.Height<=0 || String.IsNullOrEmpty(text))return;
+        // Composite the background first. Render each label once on the final surface.
+        var previous=g.TextRenderingHint;
+        using(var regular=font.Style==FontStyle.Regular ? null : new Font(font,FontStyle.Regular))
+        using(var brush=new SolidBrush(color))
+        using(var format=new StringFormat(StringFormatFlags.NoWrap))
+        {
+            format.LineAlignment=StringAlignment.Center;
+            format.Alignment=right ? StringAlignment.Far : StringAlignment.Near;
+            format.Trimming=StringTrimming.EllipsisCharacter;
+            g.TextRenderingHint=System.Drawing.Text.TextRenderingHint.AntiAliasGridFit;
+            try { g.DrawString(text,regular ?? font,brush,area,format); }
+            finally { g.TextRenderingHint=previous; }
+        }
+    }
+}
+
+// Keep the native list, keyboard navigation and selection events.
+sealed class SakiChoice : ComboBox
+{
+    internal SakiChoice()
+    {
+        DropDownStyle=ComboBoxStyle.DropDownList;
+        FlatStyle=FlatStyle.Flat;
+        DrawMode=DrawMode.OwnerDrawFixed;
+        SetStyle(ControlStyles.UserPaint|ControlStyles.OptimizedDoubleBuffer|
+            ControlStyles.AllPaintingInWmPaint|ControlStyles.ResizeRedraw,true);
+        ItemHeight=Font.Height+3;
+    }
+    protected override void OnFontChanged(EventArgs e)
+    {
+        base.OnFontChanged(e);
+        ItemHeight=Font.Height+3;
+    }
+    protected override void OnSelectedIndexChanged(EventArgs e){base.OnSelectedIndexChanged(e);Invalidate();}
+    protected override void OnGotFocus(EventArgs e){base.OnGotFocus(e);Invalidate();}
+    protected override void OnLostFocus(EventArgs e){base.OnLostFocus(e);Invalidate();}
+    protected override void OnPaint(PaintEventArgs e)
+    {
+        var g=e.Graphics;
+        g.Clear(SakiTheme.Dark ? SakiTheme.Surface : Parent==null ? BackColor : Parent.BackColor);
+        SakiField.Frame(g,ClientRectangle,Focused,0);
+        Color ink=SakiField.Ink(Enabled);
+        int x=Width-Height/2-2,y=Height/2;
+        SakiField.Caption(g,Text,Font,new Rectangle(7,0,x-16,Height),ink,false);
+        using(var pen=new Pen(ink,1.6f))
+        {
+            g.DrawLine(pen,x-4,y-2,x,y+2);
+            g.DrawLine(pen,x,y+2,x+4,y-2);
+        }
+    }
+    protected override void OnDrawItem(DrawItemEventArgs e)
+    {
+        if(e.Index<0 || e.Index>=Items.Count)return;
+        bool selected=(e.State&DrawItemState.Selected)!=0;
+        using(var brush=new SolidBrush(selected ? Color.FromArgb(174,0,88) : SakiField.Background))
+            e.Graphics.FillRectangle(brush,e.Bounds);
+        var rect=e.Bounds;
+        rect.Inflate(-6,0);
+        SakiField.Caption(e.Graphics,GetItemText(Items[e.Index]),Font,rect,selected ? Color.White : SakiField.Ink(Enabled),false);
+    }
+}
+
+sealed class SakiPhotoSlider : Control
+{
+    readonly int minimum,maximum,scale;
+    int current,hover,pressed,wheel;
+    string display;
+    TextBox editor;
     internal event EventHandler ValueChanged;
     internal SakiPhotoSlider(string title,int min,int max,int initial,int divisor)
     {
-        Height=26; Dock=DockStyle.Top; Margin=Padding.Empty;
-        TableLayoutPanel line=new TableLayoutPanel {Dock=DockStyle.Fill,ColumnCount=3,RowCount=1,Margin=Padding.Empty};
-        line.ColumnStyles.Add(new ColumnStyle(SizeType.Absolute,112));
-        line.ColumnStyles.Add(new ColumnStyle(SizeType.Percent,100));
-        line.ColumnStyles.Add(new ColumnStyle(SizeType.Absolute,60));
-        line.RowStyles.Add(new RowStyle(SizeType.Percent,100));
-        Label label=new Label {Text=title,AutoEllipsis=true,Dock=DockStyle.Fill,TextAlign=ContentAlignment.MiddleLeft,Margin=Padding.Empty};
-        number=new NumericUpDown { Minimum=(decimal)min/divisor,Maximum=(decimal)max/divisor,Value=(decimal)initial/divisor,
-            DecimalPlaces=divisor==1?0:1,Increment=1m/divisor,Dock=DockStyle.Fill,TextAlign=HorizontalAlignment.Left,Margin=new Padding(1,2,0,0) };
-        bar=new TrackBar { Minimum=min,Maximum=max,Value=initial,TickStyle=TickStyle.None,AutoSize=false,Dock=DockStyle.Fill,SmallChange=1,LargeChange=divisor==1?10:5,Margin=Padding.Empty };
-        line.Controls.Add(label,0,0);line.Controls.Add(bar,1,0);line.Controls.Add(number,2,0);Controls.Add(line);
-        bar.ValueChanged += delegate { if(syncing)return; syncing=true; number.Value=(decimal)bar.Value/divisor; syncing=false; RaiseChanged(); };
-        number.ValueChanged += delegate { if(syncing)return; syncing=true; bar.Value=(int)Math.Round(number.Value*divisor); syncing=false; RaiseChanged(); };
+        SetStyle(ControlStyles.Opaque|ControlStyles.Selectable|ControlStyles.ResizeRedraw|ControlStyles.OptimizedDoubleBuffer|
+            ControlStyles.AllPaintingInWmPaint|ControlStyles.UserPaint,true);
+        Height=26; Dock=DockStyle.Top; Margin=Padding.Empty; TabStop=true;
+        Text=AccessibleName=title;
+        AccessibleRole=AccessibleRole.Slider;
+        minimum=min; maximum=max; scale=divisor;
+        Value=initial;
     }
-    void RaiseChanged() { if(ValueChanged!=null)ValueChanged(this,EventArgs.Empty); }
-    internal int Value { get { return bar.Value; } set { bar.Value=value; } }
+
+    internal int Value
+    {
+        get {return current;}
+        set
+        {
+            int bounded=Math.Max(minimum,Math.Min(maximum,value));
+            if(display!=null && bounded==current)return;
+            current=bounded;
+            display=((decimal)current/scale).ToString(scale==1 ? "0" : "0.0");
+            if(editor!=null && editor.Visible)editor.Text=display;
+            Invalidate();
+            if(ValueChanged!=null)ValueChanged(this,EventArgs.Empty);
+        }
+    }
+
+    int ButtonWidth { get {return Math.Max(18,Math.Min(Height,Width/6));} }
+    int TrackWidth { get {return Math.Max(1,Width-2*ButtonWidth);} }
+    int NumberWidth { get {return Math.Min(TrackWidth/2,Math.Max(42,Font.Height*3));} }
+    Rectangle NumberRect { get {return new Rectangle(TrackWidth-NumberWidth-5,0,NumberWidth,Height-1);} }
+
+    // Cache only the empty and filled backgrounds. Never cache text with the fill.
+    Bitmap strips;
+    bool cachedDark,cachedFocus;
+    Color cachedBack;
+    void ClearStrips()
+    {
+        if(strips==null)return;
+        strips.Dispose();
+        strips=null;
+    }
+    protected override void Dispose(bool disposing)
+    {
+        if(disposing)ClearStrips();
+        base.Dispose(disposing);
+    }
+    protected override void OnFontChanged(EventArgs e){ClearStrips();base.OnFontChanged(e);}
+    protected override void OnTextChanged(EventArgs e){base.OnTextChanged(e);Invalidate();}
+
+    void PrepareStrips()
+    {
+        if(strips!=null && cachedDark==SakiTheme.Dark && cachedFocus==ContainsFocus &&
+            cachedBack==BackColor)return;
+        ClearStrips();
+        cachedDark=SakiTheme.Dark;
+        cachedFocus=ContainsFocus;
+        cachedBack=BackColor;
+        strips=new Bitmap(Width,Height*2,PixelFormat.Format32bppPArgb);
+        using(var g=Graphics.FromImage(strips))
+        {
+            g.Clear(BackColor);
+            for(int i=0;i<2;i++)
+            {
+                int top=i*Height;
+                SakiField.Frame(g,new Rectangle(0,top,Width,Height-1),ContainsFocus,i*TrackWidth);
+            }
+        }
+    }
+
+    protected override void OnPaint(PaintEventArgs e)
+    {
+        if(TrackWidth<12 || Height<11)return;
+        PrepareStrips();
+        var g=e.Graphics;
+        int fill=(int)Math.Round((double)(current-minimum)*TrackWidth/(maximum-minimum));
+        g.DrawImageUnscaled(strips,0,0);
+        if(fill>0)g.DrawImage(strips,new Rectangle(0,0,fill,Height),0,Height,fill,Height,GraphicsUnit.Pixel);
+        Color ink=SakiField.Ink(Enabled);
+        var label=new Rectangle(5,0,NumberRect.X-8,Height-1);
+        SakiField.Caption(g,Text,Font,label,ink,false);
+        if(editor==null || !editor.Visible)SakiField.Caption(g,display,Font,NumberRect,ink,true);
+        DrawStep(g,-1,TrackWidth,current>minimum);
+        DrawStep(g,1,TrackWidth+ButtonWidth,current<maximum);
+    }
+
+    void DrawStep(Graphics g,int direction,int left,bool enabled)
+    {
+        int x=left+ButtonWidth/2,y=(Height-1)/2,d=Math.Max(4,ButtonWidth/5);
+        bool active=Enabled && enabled;
+        if(active && hover==direction)
+        {
+            using(var brush=new SolidBrush(pressed==direction ? Color.FromArgb(182,0,90) : SakiTheme.Dark ? Color.DimGray : Color.Gainsboro))
+                g.FillRectangle(brush,left+2,2,ButtonWidth-5,Height-6);
+        }
+        using(var edge=new Pen(SakiField.Edge))
+        using(var pen=new Pen(active && pressed==direction ? Color.White : SakiField.Ink(active),2))
+        {
+            g.DrawLine(edge,left,1,left,Height-3);
+            g.DrawLine(pen,x-d,y,x+d,y);
+            if(direction>0)g.DrawLine(pen,x,y-d,x,y+d);
+        }
+    }
+
+    int StepAt(int x){return x<TrackWidth ? 0 : x<TrackWidth+ButtonWidth ? -1 : 1;}
+    void Seek(int x)
+    {
+        double fraction=Math.Max(0,Math.Min(1,(double)x/Math.Max(1,TrackWidth-1)));
+        Value=minimum+(int)Math.Round(fraction*(maximum-minimum));
+    }
+    protected override void OnMouseDown(MouseEventArgs e)
+    {
+        base.OnMouseDown(e);
+        if(e.Button!=MouseButtons.Left)return;
+        Focus();
+        if(NumberRect.Contains(e.Location)){BeginEdit();return;}
+        int step=StepAt(e.X);
+        pressed=step==0 ? 2 : step;
+        Capture=true;
+        if(step==0)Seek(e.X);else Value+=step;
+        Invalidate();
+    }
+    protected override void OnMouseUp(MouseEventArgs e)
+    {
+        if(e.Button==MouseButtons.Left){pressed=0;Capture=false;Invalidate();}
+        base.OnMouseUp(e);
+    }
+    protected override void OnMouseMove(MouseEventArgs e)
+    {
+        base.OnMouseMove(e);
+        if(pressed==2 && Capture){Seek(e.X);return;}
+        int next=StepAt(e.X);
+        if(next!=hover){hover=next;Invalidate();}
+        Cursor=next!=0 ? Cursors.Hand : NumberRect.Contains(e.Location) ? Cursors.IBeam : Cursors.SizeWE;
+    }
+    protected override void OnMouseLeave(EventArgs e){base.OnMouseLeave(e);hover=0;Invalidate();}
+    protected override void OnMouseCaptureChanged(EventArgs e)
+    {
+        base.OnMouseCaptureChanged(e);
+        if(!Capture){pressed=0;Invalidate();}
+    }
+    protected override void OnMouseWheel(MouseEventArgs e)
+    {
+        wheel+=e.Delta;
+        int unit=SystemInformation.MouseWheelScrollDelta;
+        Value+=wheel/unit;
+        wheel%=unit;
+        var handled=e as HandledMouseEventArgs;
+        if(handled!=null)handled.Handled=true;
+    }
+    protected override void OnGotFocus(EventArgs e){base.OnGotFocus(e);Invalidate();}
+    protected override void OnLostFocus(EventArgs e){base.OnLostFocus(e);Invalidate();}
+
+    protected override bool ProcessCmdKey(ref Message msg,Keys key)
+    {
+        if(editor!=null && editor.Visible)
+        {
+            if(key==Keys.Escape || key==Keys.Enter){FinishEdit(key==Keys.Enter);Focus();return true;}
+            if(key==(Keys.Control|Keys.A)){editor.SelectAll();return true;}
+            if(key==(Keys.Control|Keys.C)){editor.Copy();return true;}
+            if(key==(Keys.Control|Keys.V)){editor.Paste();return true;}
+            if(key==(Keys.Control|Keys.X)){editor.Cut();return true;}
+            if(key==(Keys.Control|Keys.Z)){editor.Undo();return true;}
+            if(key==(Keys.Control|Keys.S)){FinishEdit(true);Focus();}
+            if(key!=Keys.Up && key!=Keys.Down)return base.ProcessCmdKey(ref msg,key);
+        }
+        int page=scale==1 ? 10 : 5;
+        switch(key)
+        {
+            case Keys.Up: case Keys.Right: Value++;break;
+            case Keys.Down: case Keys.Left: Value--;break;
+            case Keys.PageUp: Value+=page;break;
+            case Keys.PageDown: Value-=page;break;
+            case Keys.Home: Value=minimum;break;
+            case Keys.End: Value=maximum;break;
+            case Keys.Enter: case Keys.F2: BeginEdit();break;
+            default:return base.ProcessCmdKey(ref msg,key);
+        }
+        return true;
+    }
+
+    // Allocate an edit box only when the user types a precise value.
+    void BeginEdit()
+    {
+        if(editor==null)
+        {
+            editor=new TextBox{BorderStyle=BorderStyle.None,TextAlign=HorizontalAlignment.Right,
+                MaxLength=12,TabStop=false,AccessibleName=Text,Visible=false};
+            editor.LostFocus+=delegate{FinishEdit(true);};
+            Controls.Add(editor);
+        }
+        editor.BackColor=SakiField.Background;
+        editor.ForeColor=SakiField.Ink(true);
+        editor.Text=display;
+        PositionEditor();
+        editor.Visible=true;
+        editor.Focus();
+        editor.SelectAll();
+    }
+    void PositionEditor()
+    {
+        editor.SetBounds(NumberRect.X,Math.Max(0,(Height-editor.Height-1)/2),NumberWidth,editor.Height);
+    }
+    protected override void OnResize(EventArgs e)
+    {
+        ClearStrips();
+        base.OnResize(e);
+        if(editor!=null)PositionEditor();
+    }
+    void FinishEdit(bool commit)
+    {
+        if(!editor.Visible)return;
+        string input=editor.Text.Replace(',','.');
+        editor.Visible=false;
+        decimal typed;
+        if(commit && decimal.TryParse(input,System.Globalization.NumberStyles.Float,
+            System.Globalization.CultureInfo.InvariantCulture,out typed))
+        {
+            decimal limited=Math.Max((decimal)minimum/scale,Math.Min((decimal)maximum/scale,typed));
+            Value=(int)Math.Round(limited*scale,MidpointRounding.AwayFromZero);
+        }
+        Invalidate();
+    }
 }
 
 sealed class SakiPhotoControlStack : Panel
@@ -4084,6 +4898,13 @@ sealed class SakiPhotoBatch
         for(int i=0;i<selected.Length;i++)selected[i]=true;
         Count=selected.Length;anchor=Math.Max(0,focus);
     }
+    internal void Reorder(List<int> order,int[] destination)
+    {
+        var flags=order.ConvertAll(i=>selected[i]);
+        Looks=order.ConvertAll(i=>Looks[i]).ToArray();
+        flags.CopyTo(selected);
+        if(anchor>=0&&anchor<destination.Length)anchor=destination[anchor];
+    }
     internal SakiPhotoBatch Subset(List<int> keep,int focus)
     {
         var next=new SakiPhotoBatch(keep.Count,Looks[keep[0]]);
@@ -4235,7 +5056,22 @@ sealed class SakiBatchFrame
 {
     internal readonly SakiHistoryState[] Looks;
     internal readonly SakiHistoryState Local;
-    internal SakiBatchFrame(SakiHistoryState[] looks,SakiHistoryState local){Looks=looks;Local=local;}
+    internal readonly int[] Order;
+    internal SakiBatchFrame(SakiHistoryState[] looks,SakiHistoryState local,int[] order)
+    {Looks=looks;Local=local;Order=order;}
+    internal bool SameOrder(int[] other)
+    {
+        if(Order==other)return true;
+        if(Order.Length!=other.Length)return false;
+        for(int i=0;i<Order.Length;i++)if(Order[i]!=other[i])return false;
+        return true;
+    }
+    internal static int[] JoinOrder(int[] existing,int[] appended)
+    {
+        var result=new int[existing.Length+appended.Length];
+        existing.CopyTo(result,0);appended.CopyTo(result,existing.Length);
+        return result;
+    }
     internal SakiHistoryState At(int i)
     {
         var look=Looks[i];var h=look.Settings.Copy();
@@ -4243,12 +5079,13 @@ sealed class SakiBatchFrame
         h.Colorizations=Local.Settings.Colorizations;
         return new SakiHistoryState(h,look.Points);
     }
-    internal SakiBatchFrame Append(int count,SakiHistoryState initial)
+    internal SakiBatchFrame Append(int[] addedIds,SakiHistoryState initial)
     {
+        int count=addedIds.Length;
         var extended=new SakiHistoryState[Looks.Length+count];
         Array.Copy(Looks,extended,Looks.Length);
         for(int i=Looks.Length;i<extended.Length;i++)extended[i]=initial;
-        return new SakiBatchFrame(extended,Local);
+        return new SakiBatchFrame(extended,Local,JoinOrder(Order,addedIds));
     }
     static Dictionary<string,T> Without<T>(Dictionary<string,T> source,HashSet<string> removed)
     {
@@ -4273,18 +5110,20 @@ sealed class SakiBatchFrame
         settings.Geometry=RenameMap(settings.Geometry,moved);
         settings.Colorizations=RenameMap(settings.Colorizations,moved);
         settings.Retouch=RenameMap(settings.Retouch,moved);
-        return new SakiBatchFrame(Looks,new SakiHistoryState(settings,Local.Points));
+        return new SakiBatchFrame(Looks,new SakiHistoryState(settings,Local.Points),Order);
     }
-    internal SakiBatchFrame Restrict(List<int> keep,HashSet<string> removed)
+    internal SakiBatchFrame Restrict(HashSet<int> keptIds,HashSet<string> removed)
     {
+        var keep=new List<int>();
+        for(int i=0;i<Order.Length;i++)if(keptIds.Contains(Order[i]))keep.Add(i);
         var settings=Local.Settings.Copy();
         settings.Geometry=Without(settings.Geometry,removed);
         settings.Colorizations=Without(settings.Colorizations,removed);
         settings.Retouch=Without(settings.Retouch,removed);
-        return new SakiBatchFrame(keep.ConvertAll(delegate(int i){return Looks[i];}).ToArray(),new SakiHistoryState(settings,Local.Points));
+        return new SakiBatchFrame(keep.ConvertAll(i=>Looks[i]).ToArray(),new SakiHistoryState(settings,Local.Points),keep.ConvertAll(i=>Order[i]).ToArray());
     }
     internal bool Same(SakiBatchFrame other)
-    {return SakiHistoryState.Equal(Looks,other.Looks)&&Local.SameLocal(other.Local);}
+    {return SameOrder(other.Order)&&SakiHistoryState.Equal(Looks,other.Looks)&&Local.SameLocal(other.Local);}
 }
 
 sealed class SakiBatchOutput
@@ -4701,6 +5540,12 @@ sealed class SakiComparePictureBox : PictureBox
         if(value!=split){split=value;Invalidate();}
     }
     protected override void OnPaint(PaintEventArgs e)
+    {
+        PaintPhoto(e);
+        if(GalleryOverlay!=null)GalleryOverlay(this,e);
+    }
+    internal PaintEventHandler GalleryOverlay;
+    void PaintPhoto(PaintEventArgs e)
     {
         RefreshWarning();
         Rectangle image=ImageBounds();
@@ -5347,14 +6192,14 @@ sealed class SakiPhotoPresetForm : SakiWindow
     readonly Button refreshLuts=new Button {Text=SakiText.RefreshLuts,Dock=DockStyle.Fill};
     readonly LinkLabel moreLuts=new LinkLabel {Text=SakiText.GetMoreLuts,Dock=DockStyle.Fill,TextAlign=ContentAlignment.MiddleCenter};
     readonly LinkLabel lutCredits=new LinkLabel {Text=SakiText.Credits,Dock=DockStyle.Fill,TextAlign=ContentAlignment.MiddleCenter,Margin=Padding.Empty};
-    readonly ComboBox lutCategory=new ComboBox {DropDownStyle=ComboBoxStyle.DropDownList,Dock=DockStyle.Fill};
+    readonly ComboBox lutCategory=new SakiChoice {DropDownStyle=ComboBoxStyle.DropDownList,Dock=DockStyle.Fill};
     bool updatingCategories;
     readonly SakiPhotoSlider gramVignette=new SakiPhotoSlider(SakiProText.T("Vignette","Vinheta"),0,100,0,1);
     readonly SakiPhotoSlider gramGrain=new SakiPhotoSlider(SakiProText.T("Film grain","Grão de filme"),0,100,0,1);
     readonly SakiPhotoSlider gramBloom=new SakiPhotoSlider(SakiProText.T("Bloom","Difusão"),0,100,0,1);
     readonly SakiPhotoSlider gramSize=new SakiPhotoSlider(SakiProText.T("Grain size","Tamanho do grão"),0,100,35,1);
     readonly SakiPhotoSlider gramRoughness=new SakiPhotoSlider("Roughness",0,100,50,1);
-    readonly ComboBox iso=new ComboBox {DropDownStyle=ComboBoxStyle.DropDownList,Dock=DockStyle.Fill};
+    readonly ComboBox iso=new SakiChoice {DropDownStyle=ComboBoxStyle.DropDownList,Dock=DockStyle.Fill};
     readonly System.Windows.Forms.Timer refresh=new System.Windows.Forms.Timer {Interval=160};
     readonly TableLayoutPanel root=new TableLayoutPanel {Dock=DockStyle.Fill,ColumnCount=1,RowCount=5,Padding=new Padding(8),AutoScroll=false};
     readonly PictureBox selectedPreview=new PictureBox {Dock=DockStyle.Fill,SizeMode=PictureBoxSizeMode.Zoom,BackColor=Color.FromArgb(240,240,240)};
@@ -7674,7 +8519,7 @@ sealed class SakiGeometryDialog : SakiWindow
     readonly SakiCropSurface surface=new SakiCropSurface {Dock=DockStyle.Fill,BackColor=Color.FromArgb(28,28,28)};
     readonly TrackBar angle=new TrackBar {Minimum=-450,Maximum=450,TickFrequency=100,Width=210,Height=32};
     readonly NumericUpDown degrees=new NumericUpDown {Minimum=-45,Maximum=45,DecimalPlaces=1,Increment=.1m,Width=68};
-    readonly ComboBox ratio=new ComboBox {DropDownStyle=ComboBoxStyle.DropDownList,Width=105};
+    readonly ComboBox ratio=new SakiChoice {DropDownStyle=ComboBoxStyle.DropDownList,Width=105};
     bool syncing;
     internal SakiGeometry Edit {get;private set;}
     internal SakiGeometryDialog(Bitmap original,SakiGeometry previous,bool straighten)
@@ -8317,7 +9162,7 @@ sealed class SakiPerspectiveDialog:SakiWindow
         optics.ColumnStyles.Add(new ColumnStyle(SizeType.Absolute,193));
         optics.ColumnStyles.Add(new ColumnStyle(SizeType.Percent,100));
         optics.ColumnStyles.Add(new ColumnStyle(SizeType.Absolute,166));
-        var effect=new ComboBox{DropDownStyle=ComboBoxStyle.DropDownList,Dock=DockStyle.Fill};
+        var effect=new SakiChoice{DropDownStyle=ComboBoxStyle.DropDownList,Dock=DockStyle.Fill};
         effect.Items.AddRange(new object[]{SakiText.OpticsOff,SakiText.PinEffect,SakiText.BarrelEffect,SakiText.CircleEffect,SakiText.FishEffect});
         var amount=new SakiPerspectiveAxis(SakiText.EffectAmount);
         int initial=source.Optic;
@@ -11190,14 +12035,14 @@ sealed class SakiRetouchDialog:SakiWindow
     bool IsMasks{get{return mode==SakiRetouchMode.Local||mode==SakiRetouchMode.Brush||mode==SakiRetouchMode.Sky;}}
     ComboBox BrushSelector(int selected,params string[] entries)
     {
-        var combo=new ComboBox{Width=260,DropDownStyle=ComboBoxStyle.DropDownList};
+        var combo=new SakiChoice{Width=260,DropDownStyle=ComboBoxStyle.DropDownList};
         combo.Items.AddRange(entries);combo.SelectedIndex=selected;
         toolHeader.Controls.Add(combo);
         return combo;
     }
     ComboBox Choices(int selected,params string[] entries)
     {
-        var combo=new ComboBox{Width=activePage==null?260:233,DropDownStyle=ComboBoxStyle.DropDownList};
+        var combo=new SakiChoice{Width=activePage==null?260:233,DropDownStyle=ComboBoxStyle.DropDownList};
         combo.Items.AddRange(entries);combo.SelectedIndex=selected;AddOption(combo);return combo;
     }
     CheckBox Tick(string name,bool value)
@@ -11880,7 +12725,7 @@ sealed class SakiRetouchDialog:SakiWindow
     void BuildLocal()
     {
         status.Text=SakiText.DragFromCenterStartToEnd;
-        shape=new ComboBox{Width=210,DropDownStyle=ComboBoxStyle.DropDownList};shape.Items.AddRange(new object[]{"Radial mask","Linear gradient"});shape.SelectedIndex=0;options.Controls.Add(shape);
+        shape=new SakiChoice{Width=210,DropDownStyle=ComboBoxStyle.DropDownList};shape.Items.AddRange(new object[]{"Radial mask","Linear gradient"});shape.SelectedIndex=0;options.Controls.Add(shape);
         exposure=Number(SakiText.ExposureEv,-4,4,.5m,.1m,1);contrast=Number(SakiText.Contrast,-100,100,0,5,0);saturation=Number(SakiText.Saturation,-100,100,0,5,0);temperature=Number(SakiText.Temperature,-100,100,0,5,0);clarity=Number(SakiText.Clarity,-100,100,0,5,0);feather=Number(SakiProText.T("Radial feather (%)","Suavidade radial (%)"),5,100,70,5,0);
         opacity=Number("Opacity (%)",0,100,100,1,0);
         invert=Tick(SakiText.InvertMask,false);
@@ -14484,7 +15329,7 @@ sealed class SakiColorSetup:SakiWindow
         for(int i=0;i<4;i++){
             int y=48+i*37;
             Controls.Add(new Label{Left=18,Top=y+4,Width=190,Text=labels[i]});
-            boxes[i]=new ComboBox{Left=213,Top=y,Width=389,DropDownStyle=ComboBoxStyle.DropDownList};
+            boxes[i]=new SakiChoice{Left=213,Top=y,Width=389,DropDownStyle=ComboBoxStyle.DropDownList};
             Controls.Add(boxes[i]);AddProfile(i,new ProfileChoice("",defaults[i]));boxes[i].SelectedIndex=0;
         }
         AddProfile(0,new ProfileChoice("auto",t("Embedded ICC → sRGB","ICC da foto → sRGB")));
@@ -14598,7 +15443,7 @@ sealed class SakiLocalPanel:Panel
         add(0,black);add(0,white);
         black.ValueChanged+=delegate{s.Black=black.Value;if(s.Black>=s.White)white.Value=s.Black+1;refresh(this,EventArgs.Empty);};
         white.ValueChanged+=delegate{s.White=white.Value;if(s.Black>=s.White)black.Value=s.White-1;refresh(this,EventArgs.Empty);};
-        var bands=new ComboBox{DropDownStyle=ComboBoxStyle.DropDownList};
+        var bands=new SakiChoice{DropDownStyle=ComboBoxStyle.DropDownList};
         bands.Items.AddRange(new[]{T("All colors","Todas as cores"),SakiText.Red,T("Yellow","Amarelo"),SakiText.Green,T("Cyan","Ciano"),SakiText.Blue,"Magenta"});
         int band=0;bands.SelectedIndex=0;
         var gamma=new SakiPhotoSlider(SakiProText.T("Gamma","Gama"),2,30,(int)Math.Round((double)s.Gamma*10),10);add(0,gamma);
@@ -14653,7 +15498,7 @@ sealed class SakiLocalPanel:Panel
         var gramSize=new SakiPhotoSlider(SakiProText.T("Grain size","Tamanho do grão"),0,100,(int)Math.Round((double)s.GrainSize*1),1);add(4,gramSize);
         gramSize.ValueChanged+=delegate{s.GrainSize=gramSize.Value;refresh(this,EventArgs.Empty);};
         bands.SelectedIndexChanged+=delegate{band=bands.SelectedIndex;hueShift.Value=s.Hue[band];hueSat.Value=s.HueSat[band];hueLight.Value=s.HueLight[band];};
-        var channel=new ComboBox{DropDownStyle=ComboBoxStyle.DropDownList};
+        var channel=new SakiChoice{DropDownStyle=ComboBoxStyle.DropDownList};
         channel.Items.AddRange(new[]{"RGB",SakiText.Red,SakiText.Green,SakiText.Blue});channel.SelectedIndex=0;
         channel.SelectedIndexChanged+=delegate{curve.Channel=channel.SelectedIndex;};
         add(3,channel);curve.Height=190;add(3,curve);curve.CurveChanged+=refresh;
@@ -15489,7 +16334,7 @@ sealed class SakiFillDialog:SakiWindow
         }catch(Exception ex){MessageBox.Show(this,ex.Message,Text);}
     }
 
-    readonly ComboBox action=new ComboBox{DropDownStyle=ComboBoxStyle.DropDownList};
+    readonly ComboBox action=new SakiChoice{DropDownStyle=ComboBoxStyle.DropDownList};
     readonly Button save=new Button{Enabled=false,Height=34,BackColor=Color.White,ForeColor=Color.White,FlatStyle=FlatStyle.Flat};
     readonly CheckBox preview=new CheckBox{Text=SakiProText.T("Preview","Prévia"),AutoSize=true,Enabled=false};
     Bitmap output;

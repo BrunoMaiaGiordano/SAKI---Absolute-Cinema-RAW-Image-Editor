@@ -131,7 +131,10 @@
     internal const string Close = "Fechar";
 
     // Output
-    internal const string WicCodecUnavailable = "O Windows não conseguiu decodificar esta imagem. Para HEIC/HEIF ou AVIF, instale as extensões de imagem HEIF, HEVC ou AV1 adequadas pela Microsoft Store. O original não foi alterado.";
+    internal const string AvifUnavailable = "Não foi possível carregar o leitor AVIF. Confira o arquivo ao lado do programa em execução.";
+    internal const string AvifInvalid = "Não foi possível ler este AVIF. O arquivo pode estar incompleto ou usar um formato incompatível.";
+    internal const string AvifSize = "O arquivo AVIF ultrapassa o limite de 256 MB.";
+    internal const string WicCodecUnavailable = "O Windows não conseguiu ler esta imagem. Para HEIC ou HEIF, confira as extensões HEIF e HEVC na Microsoft Store.";
     internal const string WicImageTooLarge = "Dimensões inválidas ou imagem acima do limite de 100 megapixels.";
     internal const string NoEncoderAvailableForThisExtension = "Nenhum codificador disponível para esta extensão.";
     internal const string AnimatedOrMultiFrameSourceOriginal = "Arquivo animado ou com vários quadros. Original preservado.";
