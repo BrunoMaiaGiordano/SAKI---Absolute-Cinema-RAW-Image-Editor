@@ -22,6 +22,9 @@ SAKI Absolute Cinema is an accessible, professional-grade image editor that supp
 
 Use your own LUTs and presets, and apply 127 effects to photos and video frames
 -------------
+A single, simplified panel for batch-adjusting 26 parameters in your photos.
+<img width="1624" height="533" alt="image" src="https://github.com/user-attachments/assets/2e1bacca-d9a3-41c5-81b8-77dc81c144cc" />
+
 Use instagram In your images</br>
 <img width="1559" height="989" alt="image" src="https://github.com/user-attachments/assets/9f5fe52b-5621-44f8-ae61-e6ace2ca547a" />
 
@@ -49,6 +52,12 @@ INSTALLATION
 
 Neutralize the whites in your photos, and correct chromatic aberrations and lens distortions.
 <img width="1920" height="575" alt="image" src="https://github.com/user-attachments/assets/366a63df-65c7-4af6-bbc7-4e1db4e7b317" />
+
+Use adjustment brushes to modify only specific areas of your image.
+<img width="1897" height="682" alt="image" src="https://github.com/user-attachments/assets/13b483c0-18d8-4c72-82d5-04b485c8170e" />
+
+Save time by automatically deleting low-quality photos from your album, apply adjustments only to specific areas, and use clipping to check for overexposed areas in your photos.
+<img width="2415" height="656" alt="image" src="https://github.com/user-attachments/assets/7d36a88c-f494-4d6d-826f-77ac1dfc845e" />
 
 -------------
 WINDOWS DEFENDER / SMARTSCREEN
