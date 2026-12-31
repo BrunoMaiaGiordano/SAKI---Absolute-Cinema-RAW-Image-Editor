@@ -144,8 +144,7 @@ internal static class SakiExport
         message+="\r\n\r\n"+t("Don't worry, your original photos were preserved.","Não se preocupe, suas fotos originais foram preservadas.");
         bool warning=saved==0||saved<arquivos.Count||errors.Count>0;
         SakiFriendlyNotice.Show(Form.ActiveForm,"SAKI | Absolute CINEMA!",heading,message,warning,
-            delegate{SakiBatchUI.MostrarRelatorioLote("SAKI | Absolute CINEMA!",reportText,errors,true);},
-            warning?t("See details","Ver detalhes"):t("Details","Detalhes"));
+            delegate{SakiBatchUI.MostrarRelatorioLote("SAKI | Absolute CINEMA!",reportText,errors,true);});
     }
 }
 
@@ -184,7 +183,7 @@ static class SakiFriendlyNotice
         form.Controls.Add(new Label{Text=text,Font=font,Left=x,Top=y,Width=width,Height=height,UseMnemonic=false});
         return y+height;
     }
-    internal static void Show(Form owner,string title,string headline,string message,bool warning,Action details=null,string detailsLabel=null)
+    internal static void Show(Form owner,string title,string headline,string message,bool warning,Action details=null)
     {
         using(var font=new Font("Segoe UI",10f))
         using(var header=new Font(font.FontFamily,15f,FontStyle.Bold))
@@ -201,7 +200,7 @@ static class SakiFriendlyNotice
             ok.FlatAppearance.BorderSize=0;
             form.Controls.Add(ok);
             if(details!=null){
-                var more=new Button{Text=detailsLabel??SakiProText.T("Details","Detalhes"),Left=278,Top=y,
+                var more=new Button{Text=warning?SakiProText.T("See details","Ver detalhes"):SakiProText.T("Details","Detalhes"),Left=278,Top=y,
                     Width=156,Height=36,FlatStyle=FlatStyle.Flat};
                 more.FlatAppearance.BorderColor=Color.Gray;
                 more.Click+=delegate{details();};form.Controls.Add(more);
@@ -2255,11 +2254,12 @@ sealed class SakiPhotoEditorForm : SakiWindow
         if(preparingRaw)return true;
         preparingRaw=true;
         int version=pageRevision,side=ThumbnailSide(index),mode=highlightMode;
+        SakiRawFrame loadedFrame=null;
         string path=paths[index];
         selectionLabel.Text=SakiText.LoadingPreview;
         var task=new System.ComponentModel.BackgroundWorker();
         task.DoWork+=delegate(object sender,System.ComponentModel.DoWorkEventArgs e){
-            e.Result=SakiRawThumbnails.Load(path,side,mode);
+            loadedFrame=SakiRawThumbnails.Load(path,side,mode);
         };
         task.RunWorkerCompleted+=delegate(object sender,System.ComponentModel.RunWorkerCompletedEventArgs e){
             task.Dispose();preparingRaw=false;
@@ -2268,7 +2268,7 @@ sealed class SakiPhotoEditorForm : SakiWindow
             if(version!=pageRevision||activeTile!=slot||PhotoAt(slot)!=index||paths[index]!=path)return;
             if(e.Error!=null){ReportError(e.Error);return;}
             if(rawOriginals[slot]==null){
-                var frame=(SakiRawFrame)e.Result;
+                var frame=loadedFrame;
                 var prior=originals[slot];originals[slot]=frame.BaseBitmap(true);
                 rawOriginals[slot]=frame;originalStandard[slot]=true;
                 if(slotKeys[slot]!=null)rawCache.Store(slotKeys[slot],frame);
@@ -2590,9 +2590,94 @@ sealed class SakiPhotoEditorForm : SakiWindow
             tile.Edited=SakiIcc.Display(new Bitmap(tile.Image));
             return true;
         }catch(Exception ex){
-            System.Diagnostics.Trace.WriteLine(ex.Message);
+            SakiPreviewDiagnostics.Record(ex);
             tile.DisposeImages();tile.Cached=false;
             return false;
+        }
+    }
+    void DecodeGalleryBatch(List<PageTile> tiles,System.ComponentModel.BackgroundWorker worker)
+    {
+        // One decoder per lane bounds peak memory and keeps TIFFs from blocking JPEGs.
+        Action<int> decode=delegate(int lane){
+            var deferred=new List<PageTile>();
+            foreach(PageTile tile in tiles){
+                if(worker.CancellationPending)return;
+                if(GalleryLane(tile.Path)!=lane)continue;
+                if(lane==0&&!tile.Promotion){
+                    int mode=tile.PreviewSettings==null?2:tile.PreviewSettings.HighlightMode;
+                    if(tile.Raw!=null&&tile.Raw.HighlightMode!=mode){tile.Raw=null;tile.Cached=false;}
+                    if(tile.Raw==null){
+                        tile.Raw=SakiRawThumbnails.TryLoad(tile.Path,tile.MaxSide,mode);
+                        if(tile.Raw!=null)tile.Cached=false;
+                    }
+                    if(tile.Raw!=null){
+                        DecodeGalleryTile(tile);worker.ReportProgress(0,tile);continue;
+                    }
+                    if(TryEmbedded(tile))worker.ReportProgress(0,tile);
+                    else if(tile.Prefetch){tile.Deferred=true;worker.ReportProgress(0,tile);}
+                    else deferred.Add(tile);
+                    continue;
+                }
+                DecodeGalleryTile(tile);
+                worker.ReportProgress(0,tile);
+            }
+            foreach(var tile in deferred){
+                if(worker.CancellationPending)return;
+                DecodeGalleryTile(tile);
+                worker.ReportProgress(0,tile);
+            }
+        };
+        System.Threading.Tasks.Parallel.Invoke(()=>decode(0),()=>decode(1),()=>decode(2));
+    }
+    sealed class GalleryRun
+    {
+        internal int revision,renderVersion,session;
+        internal bool visible;
+        internal List<PageTile> tiles;
+        internal SakiStartup opening;
+        internal System.ComponentModel.BackgroundWorker worker;
+    }
+    void ShowGalleryProgress(PageTile item,GalleryRun run,ref int received)
+    {
+        if(closed||run.session!=gallerySession||pageWorker!=run.worker){item.DisposeImages();return;}
+        int slot=SlotFor(item.Index);
+        if(item.Deferred){needsDevelopment.Add(item.Index);item.DisposeImages();return;}
+        if(slot<0||item.Path!=paths[item.Index]||run.renderVersion!=previewRevision||
+            (item.Promotion?(originals[slot]==null||rawOriginals[slot]!=null):originals[slot]!=null)){
+            item.DisposeImages();return;
+        }
+        item.Slot=slot;
+        if(item.Promotion){
+            if(run.worker.CancellationPending||largePreview!=null||timer.Enabled){item.DisposeImages();return;}
+            if(item.Error!=null||item.Raw==null||item.Edited==null){
+                failedDevelopment.Add(item.Index);
+                SetPhotoTitle(slot,item.Path);
+                string warning=SakiProText.T("RAW development failed. Camera JPEG shown. Double-click to retry.",
+                    "Falha na revelação RAW. JPEG da câmera exibido. Clique duas vezes para tentar novamente.");
+                if(item.Error!=null)warning+=Environment.NewLine+item.Error.Message;
+                tips.SetToolTip(views[slot],warning);tips.SetToolTip(captions[slot],warning);
+                item.DisposeImages();
+            }else{
+                AcceptGalleryTile(item,true);
+                received++;
+                UpdateClipping();UpdateComparison();
+                if(slot==activeTile)RefreshHistogram();
+            }
+            return;
+        }
+        received++;
+        galleryProgress.Style=ProgressBarStyle.Continuous;
+        galleryProgress.Value=100*received/run.tiles.Count;
+        if(run.visible&&run.revision==pageRevision)selectionLabel.Text=SakiProText.T("Loading ","Carregando ")+received+" / "+run.tiles.Count;
+        AcceptGalleryTile(item,run.renderVersion==previewRevision);
+        if(pageLoading&&originals[item.Slot]!=null&&batch.IsSelected(item.Index)&&
+           (pendingFocus==item.Index||(pendingFocus<0&&item.Index==page*BlockSize))){
+            FinishGalleryLoad(splash);
+        }
+        picks[item.Slot].Enabled=!pageLoading&&originals[item.Slot]!=null;
+        if(run.opening!=null&&!run.opening.IsDisposed&&pageLoading){
+            run.opening.Progress(received);
+            if(originals[item.Slot]!=null)run.opening.Complete();
         }
     }
     void StartGalleryWorker()
@@ -2636,91 +2721,27 @@ sealed class SakiPhotoEditorForm : SakiWindow
         galleryProgress.Visible=visible&&!promotion;
         if(!promotion)galleryProgress.BringToFront();
         int received=0;
+        var run=new GalleryRun{session=session,worker=worker,renderVersion=renderVersion,
+            tiles=tiles,visible=visible,revision=revision,opening=opening};
         worker.ProgressChanged+=delegate(object sender,System.ComponentModel.ProgressChangedEventArgs e){
-            var item=(PageTile)e.UserState;
-            if(closed||session!=gallerySession||pageWorker!=worker){item.DisposeImages();return;}
-            int slot=SlotFor(item.Index);
-            if(item.Deferred){needsDevelopment.Add(item.Index);item.DisposeImages();return;}
-            if(slot<0||item.Path!=paths[item.Index]||renderVersion!=previewRevision||
-                (item.Promotion?(originals[slot]==null||rawOriginals[slot]!=null):originals[slot]!=null)){
-                item.DisposeImages();return;
-            }
-            item.Slot=slot;
-            if(item.Promotion){
-                if(worker.CancellationPending||largePreview!=null||timer.Enabled){item.DisposeImages();return;}
-                if(item.Error!=null||item.Raw==null||item.Edited==null){
-                    failedDevelopment.Add(item.Index);
-                    SetPhotoTitle(slot,item.Path);
-                    string warning=SakiProText.T("RAW development failed. Camera JPEG shown. Double-click to retry.",
-                        "Falha na revelação RAW. JPEG da câmera exibido. Clique duas vezes para tentar novamente.");
-                    if(item.Error!=null)warning+=Environment.NewLine+item.Error.Message;
-                    tips.SetToolTip(views[slot],warning);tips.SetToolTip(captions[slot],warning);
-                    item.DisposeImages();
-                }else{
-                    AcceptGalleryTile(item,true);
-                    received++;
-                    UpdateClipping();UpdateComparison();
-                    if(slot==activeTile)RefreshHistogram();
-                }
-                return;
-            }
-            received++;
-            galleryProgress.Style=ProgressBarStyle.Continuous;
-            galleryProgress.Value=100*received/tiles.Count;
-            if(visible&&revision==pageRevision)selectionLabel.Text=SakiProText.T("Loading ","Carregando ")+received+" / "+tiles.Count;
-            AcceptGalleryTile(item,renderVersion==previewRevision);
-            if(pageLoading&&originals[item.Slot]!=null&&batch.IsSelected(item.Index)&&
-               (pendingFocus==item.Index||(pendingFocus<0&&item.Index==page*BlockSize))){
-                FinishGalleryLoad(splash);
-            }
-            picks[item.Slot].Enabled=!pageLoading&&originals[item.Slot]!=null;
-            if(opening!=null&&!opening.IsDisposed&&pageLoading){
-                opening.Progress(received);
-                if(originals[item.Slot]!=null)opening.Complete();
-            }
+            ShowGalleryProgress((PageTile)e.UserState,run,ref received);
         };
         worker.DoWork+=delegate{
-            // One decoder per lane bounds peak memory and keeps TIFFs from blocking JPEGs.
-            Action<int> decode=delegate(int lane){
-                var deferred=new List<PageTile>();
-                foreach(PageTile tile in tiles){
-                    if(worker.CancellationPending)return;
-                    if(GalleryLane(tile.Path)!=lane)continue;
-                    if(lane==0&&!tile.Promotion){
-                        int mode=tile.PreviewSettings==null?2:tile.PreviewSettings.HighlightMode;
-                        if(tile.Raw!=null&&tile.Raw.HighlightMode!=mode){tile.Raw=null;tile.Cached=false;}
-                        if(tile.Raw==null){
-                            tile.Raw=SakiRawThumbnails.TryLoad(tile.Path,tile.MaxSide,mode);
-                            if(tile.Raw!=null)tile.Cached=false;
-                        }
-                        if(tile.Raw!=null){
-                            DecodeGalleryTile(tile);worker.ReportProgress(0,tile);continue;
-                        }
-                        if(TryEmbedded(tile))worker.ReportProgress(0,tile);
-                        else if(tile.Prefetch){tile.Deferred=true;worker.ReportProgress(0,tile);}
-                        else deferred.Add(tile);
-                        continue;
-                    }
-                    DecodeGalleryTile(tile);
-                    worker.ReportProgress(0,tile);
-                }
-                foreach(var tile in deferred){
-                    if(worker.CancellationPending)return;
-                    DecodeGalleryTile(tile);
-                    worker.ReportProgress(0,tile);
-                }
-            };
-            System.Threading.Tasks.Parallel.Invoke(()=>decode(0),()=>decode(1),()=>decode(2));
+            DecodeGalleryBatch(tiles,worker);
         };
         worker.RunWorkerCompleted+=delegate(object sender,System.ComponentModel.RunWorkerCompletedEventArgs e){
             if(pageWorker==worker){pageWorker=null;developingGalleryRaw=false;}
             worker.Dispose();
             foreach(var tile in tiles)tile.DisposeImages();
-            if(closed)return;
+            if(closed||IsDisposed)return;
             galleryProgress.Visible=false;
+            if(session!=gallerySession){
+                ScheduleGalleryLoad();
+                return;
+            }
             if(promotion){
                 if(received>0)LayoutPreviewTiles();
-                if(e.Error!=null)System.Diagnostics.Trace.WriteLine(e.Error);
+                if(e.Error!=null)SakiPreviewDiagnostics.Record(e.Error);
                 ScheduleGalleryLoad();return;
             }
             if(revision!=pageRevision||renderVersion!=previewRevision){
@@ -2858,6 +2879,38 @@ sealed class SakiPhotoEditorForm : SakiWindow
     System.ComponentModel.BackgroundWorker adjustmentWorker;
     readonly HashSet<int> pendingThumbnails=new HashSet<int>();
     bool renderPending;
+    void ShowEditedTile(PageTile tile,bool apply)
+    {
+        int i=tile.Slot;
+        try{
+            if(!apply||i>=SlotCount||PhotoAt(i)!=tile.Index)return;
+            if(tile.Error!=null){
+                pendingThumbnails.Remove(i);
+                if(SakiRaw.IsRaw(tile.Path)&&rawOriginals[i]==null){failedDevelopment.Add(tile.Index);SetPhotoTitle(i,tile.Path);}
+                selectionLabel.Text=SakiText.PreviewError+tile.Error.Message;return;
+            }
+            if(tile.Edited==null)return;
+            views[i].SetComparison(null,false);
+            if(tile.Raw!=null){
+                var prior=originals[i];originals[i]=tile.Image;tile.Image=null;
+                rawOriginals[i]=tile.Raw;originalStandard[i]=tile.Standard;
+                failedDevelopment.Remove(tile.Index);
+                SetPhotoTitle(i,tile.Path);
+                if(slotKeys[i]!=null)rawCache.Store(slotKeys[i],tile.Raw);
+                if(prior!=null)prior.Dispose();
+            }
+            pendingThumbnails.Remove(i);renderedLooks[i]=tile.Look;
+            var old=views[i].Image;views[i].Image=tile.Edited;tile.Edited=null;
+            if(old!=null)old.Dispose();
+            if(alignedOriginals[i]!=null)alignedOriginals[i].Dispose();
+            alignedOriginals[i]=tile.Aligned;tile.Aligned=null;
+            if(i==activeTile&&tile.Backend!=null){
+                gpu.Text=tile.Raw!=null?"RAW: CPU":gpu.Checked?(tile.Backend=="GPU"?SakiText.GpuActive:SakiText.GpuAuto):SakiText.CpuOnly2;
+                tips.SetToolTip(gpu,tile.BackendDetail+SakiText.SmallPreviewsMayUseCpuUncheck);
+            }
+            if(i==activeTile)UpdateComparison();
+        }finally{tile.DisposeImages();}
+    }
     void RenderPreviews(bool onlyMissing=false)
     {
         if(closed||pageLoading)return;
@@ -2912,37 +2965,7 @@ sealed class SakiPhotoEditorForm : SakiWindow
         };
         Func<bool> current=()=>!closed&&!IsDisposed&&!pageLoading&&!renderPending&&generation==previewRevision&&window==pageRevision;
         worker.ProgressChanged+=delegate(object sender,System.ComponentModel.ProgressChangedEventArgs e){
-                var tile=(PageTile)e.UserState;
-                bool apply=current();
-                int i=tile.Slot;
-                try{
-                    if(!apply||i>=SlotCount||PhotoAt(i)!=tile.Index)return;
-                    if(tile.Error!=null){
-                        pendingThumbnails.Remove(i);
-                        if(SakiRaw.IsRaw(tile.Path)&&rawOriginals[i]==null){failedDevelopment.Add(tile.Index);SetPhotoTitle(i,tile.Path);}
-                        selectionLabel.Text=SakiText.PreviewError+tile.Error.Message;return;
-                    }
-                    if(tile.Edited==null)return;
-                    views[i].SetComparison(null,false);
-                    if(tile.Raw!=null){
-                        var prior=originals[i];originals[i]=tile.Image;tile.Image=null;
-                        rawOriginals[i]=tile.Raw;originalStandard[i]=tile.Standard;
-                        failedDevelopment.Remove(tile.Index);
-                        SetPhotoTitle(i,tile.Path);
-                        if(slotKeys[i]!=null)rawCache.Store(slotKeys[i],tile.Raw);
-                        if(prior!=null)prior.Dispose();
-                    }
-                    pendingThumbnails.Remove(i);renderedLooks[i]=tile.Look;
-                    var old=views[i].Image;views[i].Image=tile.Edited;tile.Edited=null;
-                    if(old!=null)old.Dispose();
-                    if(alignedOriginals[i]!=null)alignedOriginals[i].Dispose();
-                    alignedOriginals[i]=tile.Aligned;tile.Aligned=null;
-                    if(i==activeTile&&tile.Backend!=null){
-                        gpu.Text=tile.Raw!=null?"RAW: CPU":gpu.Checked?(tile.Backend=="GPU"?SakiText.GpuActive:SakiText.GpuAuto):SakiText.CpuOnly2;
-                        tips.SetToolTip(gpu,tile.BackendDetail+SakiText.SmallPreviewsMayUseCpuUncheck);
-                    }
-                    if(i==activeTile)UpdateComparison();
-                }finally{tile.DisposeImages();}
+            ShowEditedTile((PageTile)e.UserState,current());
         };
         worker.RunWorkerCompleted+=delegate{
             bool apply=current();
@@ -3192,7 +3215,7 @@ sealed class SakiPhotoEditorForm : SakiWindow
             if((depth?next.Depth:next.Subject)==null&&!SakiAsset.Ensure(this,depth?SakiAsset.Depth:SakiAsset.Subject))return;
             using(var dialog=new SakiMapDialog(path,depth,settings,next)){
                 if(dialog.ShowDialog(this)!=DialogResult.OK)return;
-                if(depth)next.Depth=dialog.Result;else next.Subject=dialog.Result;
+                if(depth)next.Depth=dialog.EditedMap;else next.Subject=dialog.EditedMap;
             }
         }
         if(next.Empty)retouch.Remove(path);else retouch[path]=next;
@@ -3693,6 +3716,76 @@ static class SakiToolbarIcons
         button.Disposed+=delegate{if(owned!=null){owned.Dispose();owned=null;}};
         refresh();return refresh;
     }
+    static void DrawCommand(Graphics g,Pen p,SolidBrush ink,Glyph glyph)
+    {
+        switch(glyph){
+            case Glyph.Multi:
+            case Glyph.All:
+            case Glyph.None:
+                g.DrawRectangle(p,4,4,16,16);
+                if(glyph!=Glyph.None)g.DrawLines(p,new[]{new Point(7,12),new Point(11,16),new Point(17,8)});
+                if(glyph==Glyph.Multi)g.DrawLines(p,new[]{new Point(1,7),new Point(1,22),new Point(16,22)});
+                break;
+            case Glyph.Original:
+                g.DrawRectangle(p,2,4,20,16);g.DrawEllipse(p,6,7,3,3);
+                g.DrawLines(p,new[]{new Point(3,18),new Point(10,12),new Point(13,15),new Point(17,10),new Point(21,15)});break;
+            case Glyph.Folder:
+                g.DrawPolygon(p,new[]{new Point(2,5),new Point(9,5),new Point(12,8),new Point(22,8),new Point(22,20),new Point(2,20)});
+                g.DrawLine(p,3,11,21,11);break;
+            case Glyph.Copy:
+                g.DrawRectangle(p,8,8,12,13);
+                g.DrawLines(p,new[]{new Point(5,16),new Point(3,16),new Point(3,3),new Point(15,3),new Point(15,5)});break;
+            case Glyph.Paste:
+                g.DrawRectangle(p,4,5,16,16);g.FillRectangle(ink,8,2,8,5);g.DrawLine(p,8,12,16,12);g.DrawLine(p,8,16,14,16);break;
+            case Glyph.Sync:
+            case Glyph.SyncAll:
+                g.DrawLine(p,2,12,13,12);g.DrawLines(p,new[]{new Point(9,8),new Point(13,12),new Point(9,16)});
+                g.DrawLine(p,17,5,17,19);if(glyph==Glyph.SyncAll)g.DrawLine(p,21,5,21,19);break;
+            case Glyph.Reset:
+                g.DrawArc(p,4,4,16,16,-140,298);
+                g.DrawLines(p,new[]{new Point(5,2),new Point(5,8),new Point(11,8)});break;
+            case Glyph.Close:
+                g.DrawLine(p,5,5,19,19);g.DrawLine(p,5,19,19,5);break;
+            case Glyph.Save:
+                g.DrawPolygon(p,new[]{new Point(3,3),new Point(17,3),new Point(21,7),new Point(21,21),new Point(3,21)});
+                g.DrawLines(p,new[]{new Point(7,3),new Point(7,10),new Point(16,10),new Point(16,3)});
+                g.DrawLines(p,new[]{new Point(7,21),new Point(7,15),new Point(17,15),new Point(17,21)});break;
+            case Glyph.Export:
+                g.DrawLines(p,new[]{new Point(3,13),new Point(3,21),new Point(21,21),new Point(21,13)});
+                g.DrawLine(p,12,15,12,3);
+                g.DrawLines(p,new[]{new Point(6,9),new Point(12,3),new Point(18,9)});break;
+            case Glyph.Palette:
+                g.DrawBezier(p,13,21,-2,22,-1,3,12,2);
+                g.DrawBezier(p,12,2,23,1,26,16,17,14);
+                g.DrawBezier(p,17,14,10,13,19,21,13,21);
+                g.FillEllipse(Brushes.DeepSkyBlue,5,10,4,4);
+                g.FillEllipse(Brushes.DeepPink,9,5,4,4);
+                g.FillEllipse(Brushes.Orange,15,6,4,4);break;
+            case Glyph.Fit:
+                g.DrawRectangle(p,2,5,20,14);g.DrawRectangle(p,7,9,10,6);break;
+            case Glyph.Recover:
+                g.DrawEllipse(p,7,7,10,10);g.FillPie(ink,7,7,10,10,90,180);
+                for(int ray=0;ray<8;ray++){
+                    double a=ray*Math.PI/4;float dx=(float)Math.Cos(a),dy=(float)Math.Sin(a);
+                    g.DrawLine(p,12+8*dx,12+8*dy,12+11*dx,12+11*dy);
+                }
+                break;
+            case Glyph.Upscale:
+                g.FillPolygon(ink,new[]{new Point(15,18),new Point(24,18),new Point(19,23)});
+                g.DrawRectangle(p,3,11,10,10);
+                g.DrawLine(p,11,13,21,3);g.DrawLine(p,13,3,21,3);g.DrawLine(p,21,3,21,11);
+                g.DrawLine(p,4,3,4,7);g.DrawLine(p,2,5,6,5);break;
+            case Glyph.Lowprofile:
+                g.DrawPolygon(p,new[]{new Point(2,4),new Point(22,4),new Point(14,13),new Point(14,19),new Point(10,21),new Point(10,13)});
+                break;
+            case Glyph.Warning:
+                g.DrawPolygon(p,new[]{new Point(12,2),new Point(22,20),new Point(2,20)});
+                g.DrawLine(p,12,9,12,13);g.FillEllipse(ink,10.7f,15.3f,2.6f,2.6f);break;
+            case Glyph.Histogram:
+                g.DrawLine(p,4,20,4,13);g.DrawLine(p,9,20,9,9);
+                g.DrawLine(p,14,20,14,3);g.DrawLine(p,19,20,19,8);break;
+        }
+    }
     internal static Bitmap Draw(Glyph glyph,int size,bool enabled,bool active)
     {
         Bitmap bitmap=new Bitmap(size,size,PixelFormat.Format32bppArgb);
@@ -3740,71 +3833,7 @@ static class SakiToolbarIcons
                     case Glyph.Collage:
                         g.DrawRectangle(p,2,3,20,18);g.DrawLine(p,10,3,10,21);g.DrawLine(p,10,12,22,12);
                         break;
-                    case Glyph.Multi:
-                    case Glyph.All:
-                    case Glyph.None:
-                        g.DrawRectangle(p,4,4,16,16);
-                        if(glyph!=Glyph.None)g.DrawLines(p,new[]{new Point(7,12),new Point(11,16),new Point(17,8)});
-                        if(glyph==Glyph.Multi)g.DrawLines(p,new[]{new Point(1,7),new Point(1,22),new Point(16,22)});
-                        break;
-                    case Glyph.Original:
-                        g.DrawRectangle(p,2,4,20,16);g.DrawEllipse(p,6,7,3,3);
-                        g.DrawLines(p,new[]{new Point(3,18),new Point(10,12),new Point(13,15),new Point(17,10),new Point(21,15)});break;
-                    case Glyph.Folder:
-                        g.DrawPolygon(p,new[]{new Point(2,5),new Point(9,5),new Point(12,8),new Point(22,8),new Point(22,20),new Point(2,20)});
-                        g.DrawLine(p,3,11,21,11);break;
-                    case Glyph.Copy:
-                        g.DrawRectangle(p,8,8,12,13);
-                        g.DrawLines(p,new[]{new Point(5,16),new Point(3,16),new Point(3,3),new Point(15,3),new Point(15,5)});break;
-                    case Glyph.Paste:
-                        g.DrawRectangle(p,4,5,16,16);g.FillRectangle(ink,8,2,8,5);g.DrawLine(p,8,12,16,12);g.DrawLine(p,8,16,14,16);break;
-                    case Glyph.Sync:
-                    case Glyph.SyncAll:
-                        g.DrawLine(p,2,12,13,12);g.DrawLines(p,new[]{new Point(9,8),new Point(13,12),new Point(9,16)});
-                        g.DrawLine(p,17,5,17,19);if(glyph==Glyph.SyncAll)g.DrawLine(p,21,5,21,19);break;
-                    case Glyph.Reset:
-                        g.DrawArc(p,4,4,16,16,-140,298);
-                        g.DrawLines(p,new[]{new Point(5,2),new Point(5,8),new Point(11,8)});break;
-                    case Glyph.Close:
-                        g.DrawLine(p,5,5,19,19);g.DrawLine(p,5,19,19,5);break;
-                    case Glyph.Save:
-                        g.DrawPolygon(p,new[]{new Point(3,3),new Point(17,3),new Point(21,7),new Point(21,21),new Point(3,21)});
-                        g.DrawLines(p,new[]{new Point(7,3),new Point(7,10),new Point(16,10),new Point(16,3)});
-                        g.DrawLines(p,new[]{new Point(7,21),new Point(7,15),new Point(17,15),new Point(17,21)});break;
-                    case Glyph.Export:
-                        g.DrawLines(p,new[]{new Point(3,13),new Point(3,21),new Point(21,21),new Point(21,13)});
-                        g.DrawLine(p,12,15,12,3);
-                        g.DrawLines(p,new[]{new Point(6,9),new Point(12,3),new Point(18,9)});break;
-                    case Glyph.Palette:
-                        g.DrawBezier(p,13,21,-2,22,-1,3,12,2);
-                        g.DrawBezier(p,12,2,23,1,26,16,17,14);
-                        g.DrawBezier(p,17,14,10,13,19,21,13,21);
-                        g.FillEllipse(Brushes.DeepSkyBlue,5,10,4,4);
-                        g.FillEllipse(Brushes.DeepPink,9,5,4,4);
-                        g.FillEllipse(Brushes.Orange,15,6,4,4);break;
-                    case Glyph.Fit:
-                        g.DrawRectangle(p,2,5,20,14);g.DrawRectangle(p,7,9,10,6);break;
-                    case Glyph.Recover:
-                        g.DrawEllipse(p,7,7,10,10);g.FillPie(ink,7,7,10,10,90,180);
-                        for(int ray=0;ray<8;ray++){
-                            double a=ray*Math.PI/4;float dx=(float)Math.Cos(a),dy=(float)Math.Sin(a);
-                            g.DrawLine(p,12+8*dx,12+8*dy,12+11*dx,12+11*dy);
-                        }
-                        break;
-                    case Glyph.Upscale:
-                        g.FillPolygon(ink,new[]{new Point(15,18),new Point(24,18),new Point(19,23)});
-                        g.DrawRectangle(p,3,11,10,10);
-                        g.DrawLine(p,11,13,21,3);g.DrawLine(p,13,3,21,3);g.DrawLine(p,21,3,21,11);
-                        g.DrawLine(p,4,3,4,7);g.DrawLine(p,2,5,6,5);break;
-                    case Glyph.Lowprofile:
-                        g.DrawPolygon(p,new[]{new Point(2,4),new Point(22,4),new Point(14,13),new Point(14,19),new Point(10,21),new Point(10,13)});
-                        break;
-                    case Glyph.Warning:
-                        g.DrawPolygon(p,new[]{new Point(12,2),new Point(22,20),new Point(2,20)});
-                        g.DrawLine(p,12,9,12,13);g.FillEllipse(ink,10.7f,15.3f,2.6f,2.6f);break;
-                    case Glyph.Histogram:
-                        g.DrawLine(p,4,20,4,13);g.DrawLine(p,9,20,9,9);
-                        g.DrawLine(p,14,20,14,3);g.DrawLine(p,19,20,19,8);break;
+                    default:DrawCommand(g,p,ink,glyph);break;
                 }
             }
             return bitmap;
@@ -5058,6 +5087,16 @@ sealed class SakiPhotoLargePreview : SakiWindow
 
 // Lossless, size-limited, local cache of display sources. It never contains full images
 // or changes to a photo. The file fingerprint also invalidates it after external edits.
+// Keep only the latest preview/cache failure for diagnostics. No file I/O on the gallery path.
+static class SakiPreviewDiagnostics
+{
+    internal static string LastFailure {get;private set;}
+    internal static void Record(Exception failure)
+    {
+        LastFailure=failure.GetType().Name+": "+failure.Message;
+    }
+}
+
 static class SakiGallerySources
 {
     const long Limit=768L*1024*1024;
@@ -5131,14 +5170,14 @@ static class SakiGallerySources
             if(File.Exists(file)){
                 var found=Read(file,side);if(found!=null)return found;
             }
-        }catch(IOException ex){System.Diagnostics.Trace.WriteLine(ex);}
-        catch(UnauthorizedAccessException ex){System.Diagnostics.Trace.WriteLine(ex);}
+        }catch(IOException ex){SakiPreviewDiagnostics.Record(ex);}
+        catch(UnauthorizedAccessException ex){SakiPreviewDiagnostics.Record(ex);}
         var result=Decode(path,side,camera);
         try{if(file!=null&&file==CacheFile(path,side,camera))Save(file,result);}
-        catch(IOException ex){System.Diagnostics.Trace.WriteLine(ex);}
-        catch(UnauthorizedAccessException ex){System.Diagnostics.Trace.WriteLine(ex);}
-        catch(ArgumentException ex){System.Diagnostics.Trace.WriteLine(ex);}
-        catch(System.Runtime.InteropServices.ExternalException ex){System.Diagnostics.Trace.WriteLine(ex);}
+        catch(IOException ex){SakiPreviewDiagnostics.Record(ex);}
+        catch(UnauthorizedAccessException ex){SakiPreviewDiagnostics.Record(ex);}
+        catch(ArgumentException ex){SakiPreviewDiagnostics.Record(ex);}
+        catch(System.Runtime.InteropServices.ExternalException ex){SakiPreviewDiagnostics.Record(ex);}
         return result;
     }
 }
@@ -5203,8 +5242,8 @@ static class SakiRawThumbnails
         try{
             string file=CacheFile(path,side,mode);
             if(File.Exists(file))return Read(file,side,mode);
-        }catch(IOException ex){System.Diagnostics.Trace.WriteLine(ex);}
-        catch(UnauthorizedAccessException ex){System.Diagnostics.Trace.WriteLine(ex);}
+        }catch(IOException ex){SakiPreviewDiagnostics.Record(ex);}
+        catch(UnauthorizedAccessException ex){SakiPreviewDiagnostics.Record(ex);}
         return null;
     }
     internal static SakiRawFrame Load(string path,int side,int mode)
@@ -5214,12 +5253,12 @@ static class SakiRawThumbnails
         if(Environment.GetEnvironmentVariable("SAKI_RAW_CACHE")=="0")return SakiRaw.Decode(path,side,mode);
         string file=null;
         try{file=CacheFile(path,side,mode);}
-        catch(IOException ex){System.Diagnostics.Trace.WriteLine(ex);}
-        catch(UnauthorizedAccessException ex){System.Diagnostics.Trace.WriteLine(ex);}
+        catch(IOException ex){SakiPreviewDiagnostics.Record(ex);}
+        catch(UnauthorizedAccessException ex){SakiPreviewDiagnostics.Record(ex);}
         var frame=SakiRaw.Decode(path,side,mode);
         try{if(file!=null&&file==CacheFile(path,side,mode))Save(file,frame);}
-        catch(IOException ex){System.Diagnostics.Trace.WriteLine(ex);}
-        catch(UnauthorizedAccessException ex){System.Diagnostics.Trace.WriteLine(ex);}
+        catch(IOException ex){SakiPreviewDiagnostics.Record(ex);}
+        catch(UnauthorizedAccessException ex){SakiPreviewDiagnostics.Record(ex);}
         return frame;
     }
 }
@@ -13207,7 +13246,7 @@ static class SakiEditXmp
         int side=depth?518:320;
         float ev=F(r,-4,4);bool invert=r.ReadBoolean();float focus=F(r,0,1),amount=F(r,0,1);
         var data=r.ReadBytes(side*side);if(data.Length!=side*side)throw Bad();
-        return new SakiPhotoMap(depth,side,data,ev,invert,focus,amount);
+        return new SakiPhotoMap(new SakiPhotoMap(depth,side,data),ev,invert,focus,amount);
     }
     static void WriteSettings(BinaryWriter w,SakiPhotoSettings h)
     {
@@ -13760,23 +13799,23 @@ sealed class LowDialog:SakiWindow
     }
     void ConfigureWorkers()
     {
-        scan.DoWork+=delegate(object sender,System.ComponentModel.DoWorkEventArgs e){
-            // aislop-ignore-next-line ai-slop/csharp-sync-over-async -- DoWorkEventArgs.Result is assigned on the worker thread.
-            e.Result=LowReview.Scan(files,delegate{return scan.CancellationPending;},scan.ReportProgress,issues);
+        List<LowPhoto> scanned=null;
+        Pair preview=null;
+        scan.DoWork+=delegate{
+            scanned=LowReview.Scan(files,delegate{return scan.CancellationPending;},scan.ReportProgress,issues);
         };
         scan.ProgressChanged+=Progress;relocate.ProgressChanged+=Progress;
         scan.RunWorkerCompleted+=delegate(object sender,System.ComponentModel.RunWorkerCompletedEventArgs e){
             if(closing){Close();return;}
             if(e.Error!=null){MessageBox.Show(this,e.Error.Message,Text);Close();return;}
-            // aislop-ignore-next-line ai-slop/csharp-sync-over-async -- RunWorkerCompletedEventArgs.Result is available after the worker has completed.
-            Fill((List<LowPhoto>)e.Result);
+            Fill(scanned);
+            scanned=null;
         };
-        // aislop-ignore-next-line ai-slop/csharp-sync-over-async -- DoWorkEventArgs.Result transports the preview pair; no Task is involved.
-        show.DoWork+=delegate(object sender,System.ComponentModel.DoWorkEventArgs e){e.Result=new Pair((LowPhoto)e.Argument);};
+        show.DoWork+=delegate(object sender,System.ComponentModel.DoWorkEventArgs e){preview=new Pair((LowPhoto)e.Argument);};
         show.RunWorkerCompleted+=delegate(object sender,System.ComponentModel.RunWorkerCompletedEventArgs e){
             if(e.Error!=null){summary.Text=e.Error.Message;current=null;}
-            // aislop-ignore-next-line ai-slop/csharp-sync-over-async -- RunWorkerCompletedEventArgs.Result is read only after completion and error checking.
-            else using(var loaded=(Pair)e.Result){
+            else using(var loaded=preview){
+                preview=null;
                 if(loaded.Item==current){
                     candidate.Image=loaded.Left;keeper.Image=loaded.Right;loaded.Left=loaded.Right=null;
                     if(loaded.Error!=null)summary.Text=loaded.Error;
@@ -14138,8 +14177,11 @@ sealed class SakiPhotoMap
     internal readonly byte[] Values;
     internal readonly float Exposure,Focus,Amount;
     internal readonly bool Invert;
-    internal SakiPhotoMap(bool depth,int side,byte[] values,float ev=0,bool invert=false,float focus=.8f,float amount=0)
-    {Depth=depth;Side=side;Values=values;Exposure=ev;Invert=invert;Focus=focus;Amount=amount;}
+    internal SakiPhotoMap(bool depth,int side,byte[] values)
+    {Depth=depth;Side=side;Values=values;Focus=.8f;}
+    internal SakiPhotoMap(SakiPhotoMap data,float ev,bool invert,float focus,float amount)
+        :this(data.Depth,data.Side,data.Values)
+    {Exposure=ev;Invert=invert;Focus=focus;Amount=amount;}
     internal byte[] Scale(int w,int h,bool invert)
     {
         var output=new byte[checked(w*h)];
@@ -14640,7 +14682,7 @@ sealed class SakiMapDialog:SakiWindow
     SakiRawFrame raw;
     SakiPhotoMap map;
     bool pending,closing;
-    internal SakiPhotoMap Result;
+    internal SakiPhotoMap EditedMap;
     internal SakiMapDialog(string file,bool isDepth,SakiPhotoSettings snapshot,SakiRetouchRecipe current)
     {
         path=file;depth=isDepth;settings=snapshot;recipe=current.Copy();settings.UseGpu=false;
@@ -14674,6 +14716,7 @@ sealed class SakiMapDialog:SakiWindow
         apply.Click+=delegate{DialogResult=DialogResult.OK;};
         show.CheckedChanged+=RefreshMap;inverse.CheckedChanged+=RefreshMap;
         amount.ValueChanged+=RefreshMap;focus.ValueChanged+=RefreshMap;
+        Bitmap renderedMap=null;
         worker.DoWork+=delegate(object sender,System.ComponentModel.DoWorkEventArgs e){
             var args=(object[])e.Argument;var values=(decimal[])args[0];
             if(source==null){
@@ -14683,24 +14726,37 @@ sealed class SakiMapDialog:SakiWindow
                 }else source=SakiImageIO.SakiPhotoThumbnail(path,740);
                 if(map==null)map=SakiInference.Predict(source,depth);
             }
-            Result=new SakiPhotoMap(depth,map.Side,map.Values,depth?0:(float)values[0],values[1]>0,(float)values[2]/100,depth?(float)values[0]/100:0);
+            EditedMap=new SakiPhotoMap(map,depth?0:(float)values[0],values[1]>0,
+                (float)values[2]/100,depth?(float)values[0]/100:0);
             if(baseline==null){
                 if(depth)recipe.Depth=null;else recipe.Subject=null;
                 settings.Retouch[path]=recipe;
                 baseline=new SakiPhotoEngine(settings).RenderEdited(source,raw,path);
             }
-            if(depth)recipe.Depth=Result;else{Result.Local=(SakiHistoryState)args[1];recipe.Subject=Result;}
+            if(depth)recipe.Depth=EditedMap;else{EditedMap.Local=(SakiHistoryState)args[1];recipe.Subject=EditedMap;}
             settings.Retouch[path]=recipe;
-            e.Result=values[3]>0?MapView():new SakiPhotoEngine(settings).RenderEdited(source,raw,path);
+            renderedMap=values[3]>0?MapView():new SakiPhotoEngine(settings).RenderEdited(source,raw,path);
         };
         worker.RunWorkerCompleted+=delegate(object sender,System.ComponentModel.RunWorkerCompletedEventArgs e){
             if(e.Error!=null){
                 if(!closing)MessageBox.Show(this,e.Error.Message,Text);
                 DialogResult=DialogResult.Cancel;Close();return;
             }
-            canvas.Before=baseline;canvas.Compare=!show.Checked;canvas.Cursor=canvas.Compare?Cursors.VSplit:Cursors.Default;var old=canvas.Image;canvas.Image=(Bitmap)e.Result;if(old!=null)old.Dispose();
-            if(closing){DialogResult=DialogResult.Cancel;Close();return;}
-            if(pending){RefreshMap(null,EventArgs.Empty);return;}
+            // Keep the last valid preview on screen while a newer adjustment is queued.
+            var next=renderedMap;
+            renderedMap=null;
+            if(closing||pending){
+                if(next!=null)next.Dispose();
+                if(closing){DialogResult=DialogResult.Cancel;Close();}
+                else RefreshMap(null,EventArgs.Empty);
+                return;
+            }
+            canvas.Before=baseline;
+            canvas.Compare=!show.Checked;
+            canvas.Cursor=canvas.Compare?Cursors.VSplit:Cursors.Default;
+            var old=canvas.Image;
+            canvas.Image=next;
+            if(old!=null)old.Dispose();
             apply.Enabled=true;
             status.Text=depth?SakiProText.T("White is closer. Match focus to the subject’s depth.","Branco indica proximidade. Ajuste o foco à profundidade do assunto."):
                 SakiProText.T("White marks the selection. Invert to edit the background.","O branco indica a seleção. Inverta para editar o fundo.");
@@ -14720,7 +14776,7 @@ sealed class SakiMapDialog:SakiWindow
     }
     Bitmap MapView()
     {
-        var data=Result.Scale(source.Width,source.Height,Result.Invert);
+        var data=EditedMap.Scale(source.Width,source.Height,EditedMap.Invert);
         var result=new Bitmap(source.Width,source.Height);
         var bits=result.LockBits(new Rectangle(Point.Empty,result.Size),ImageLockMode.WriteOnly,PixelFormat.Format32bppArgb);
         try{
@@ -14838,9 +14894,8 @@ sealed class SakiAsset
         string first="";
         if(File.Exists(curl)){
             try{Curl(curl,temp,stop,report);return;}
-            catch(OperationCanceledException){throw;}
             catch(Exception error){
-                if(!Windows)throw;
+                if(error is OperationCanceledException||!Windows)throw;
                 first=error.Message+Environment.NewLine;
                 if(File.Exists(temp))File.Delete(temp);
             }
@@ -14917,8 +14972,10 @@ sealed class SakiAsset
             string detail=null;
             if(!SakiWork.Download(owner,SakiProText.T("Preparing your tool…","Preparando a ferramenta…"),delegate(Func<bool> stop,Action<int,string> report){
                 try{asset.Install(stop,report);}
-                catch(OperationCanceledException){throw;}
-                catch(Exception error){detail=error.Message;}
+                catch(Exception error){
+                    if(error is OperationCanceledException)throw;
+                    detail=error.Message;
+                }
             }))return false;
             if(detail!=null&&!asset.Manual(owner,detail))return false;
         }
@@ -15085,8 +15142,17 @@ static class SakiWork
 
 static class SakiFill
 {
-    internal static Bitmap Render(Bitmap source,Bitmap marks,Rectangle original,string prompt,bool remove,Func<bool> stop,int steps=12)
+    internal sealed class Options
     {
+        internal string Prompt="";
+        internal bool Remove=true;
+        internal int Steps=12;
+    }
+    internal static Bitmap Render(Bitmap source,Bitmap marks,Rectangle original,Options options,Func<bool> stop)
+    {
+        string prompt=options.Prompt;
+        bool remove=options.Remove;
+        int steps=options.Steps;
         // Use the entire frame for expansion, or a local crop with context for a brush selection.
         bool expand=marks==null;
         int width=expand?original.Width:source.Width,height=expand?original.Height:source.Height;
@@ -15181,7 +15247,7 @@ static class SakiFill
                 int left=extent.X*pass/passes,top=extent.Y*pass/passes;
                 var next=new Rectangle(left-x,top-y,photo.Width+dx*pass/passes,photo.Height+dy*pass/passes);
                 report((pass-1)*100/passes,SakiProText.T("Expanding ","Expandindo ")+pass+" / "+passes);
-                var expanded=Render(current,null,next,"",true,stop);
+                var expanded=Render(current,null,next,new Options(),stop);
                 try{JoinEdges(expanded,new Rectangle(next.Location,current.Size));}
                 catch{expanded.Dispose();throw;}
                 if(current!=photo)current.Dispose();
@@ -15574,7 +15640,7 @@ sealed class SakiFillDialog:SakiWindow
         if(!SakiAsset.Ensure(this,assets))return;
         Bitmap generated=null;int count=(int)steps.Value;bool progressive=quality.Checked;
         if(!SakiWork.Run(this,T("Generating locally…","Gerando localmente…"),delegate(Func<bool> stop,Action<int,string> report){
-            generated=expand?SakiFill.Expand(source,rect,progressive,stop,report):SakiFill.Render(source,marks,rect,words,remove,stop,count);
+            generated=expand?SakiFill.Expand(source,rect,progressive,stop,report):SakiFill.Render(source,marks,rect,new SakiFill.Options{Prompt=words,Remove=remove,Steps=count},stop);
         })){if(generated!=null)generated.Dispose();return;}
         Changed();output=generated;preview.Enabled=preview.Checked=save.Enabled=true;again.Visible=!expand;
     }
