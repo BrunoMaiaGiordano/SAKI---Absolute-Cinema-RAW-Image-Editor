@@ -25,6 +25,9 @@ Use your own LUTs and presets, and apply 127 effects to photos and video frames
 Use instagram In your images</br>
 <img width="1559" height="989" alt="image" src="https://github.com/user-attachments/assets/9f5fe52b-5621-44f8-ae61-e6ace2ca547a" />
 
+Use color grading to enhance the chromatic aspects of highlights, midtones, and shadows.
+<img width="1435" height="731" alt="image" src="https://github.com/user-attachments/assets/3e24d815-2ffb-488b-b618-9ea9bfb904ce" />
+
 Apply LUT effects to your image sequences all at once—and save a lot of time! </br>
 <img src="https://github.com/BrunoMaiaGiordano/SWISS-ARMY-KNIFE-of-IMAGES-WITH-AI/blob/main/absolute_cinema/Luts_effects.jpg" /> </br>
 
@@ -46,10 +49,6 @@ INSTALLATION
 
 Neutralize the whites in your photos, and correct chromatic aberrations and lens distortions.
 <img width="1920" height="575" alt="image" src="https://github.com/user-attachments/assets/366a63df-65c7-4af6-bbc7-4e1db4e7b317" />
-
-Use color grading to enhance the chromatic aspects of highlights, midtones, and shadows.
-<img width="1435" height="731" alt="image" src="https://github.com/user-attachments/assets/3e24d815-2ffb-488b-b618-9ea9bfb904ce" />
-
 
 -------------
 WINDOWS DEFENDER / SMARTSCREEN
