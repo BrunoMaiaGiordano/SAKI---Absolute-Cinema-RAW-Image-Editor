@@ -1,0 +1,12 @@
+SAKI Absolute CINEMA! | Offline dependencies
+Microsoft.ML.OnnxRuntime 1.21.0 CPU, MIT. See ONNX.txt and ThirdPartyNotices.txt.
+https://www.nuget.org/packages/Microsoft.ML.OnnxRuntime/1.21.0
+Little CMS 2.19, MIT. Windows x64 from MSYS2 mingw-w64-x86_64-lcms2 2.19-1.
+https://packages.msys2.org/package/mingw-w64-x86_64-lcms2
+RGB ICC profiles, Compact ICC Profiles by saucecontrol, CC0.
+https://github.com/saucecontrol/Compact-ICC-Profiles
+AI/Models/subject.onnx — U²-NetP, Qin et al., Apache-2.0. ONNX from rembg, renamed.
+https://github.com/xuebinqin/U-2-Net
+https://github.com/danielgatis/rembg/releases/download/v0.0.0/u2netp.onnx
+AI/Models/depth.onnx — Depth Anything V2 Small, Yang et al., Apache-2.0. Quantized ONNX from onnx-community, renamed.
+https://huggingface.co/onnx-community/depth-anything-v2-small/resolve/main/onnx/model_quantized.onnx
