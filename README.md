@@ -59,6 +59,8 @@ Use adjustment brushes to modify only specific areas of your image.
 Save time by automatically deleting low-quality photos from your album, apply adjustments only to specific areas, and use clipping to check for overexposed areas in your photos.
 <img width="2415" height="656" alt="image" src="https://github.com/user-attachments/assets/7d36a88c-f494-4d6d-826f-77ac1dfc845e" />
 
+<img width="2238" height="638" alt="image" src="https://github.com/user-attachments/assets/c0d92000-0cfb-442e-aaf1-5407770d62f1" />
+
 -------------
 WINDOWS DEFENDER / SMARTSCREEN
 This package does not alter or bypass Windows security features.
