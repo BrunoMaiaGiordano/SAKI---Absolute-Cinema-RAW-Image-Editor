@@ -19,6 +19,9 @@ internal sealed class SakiRealEsrgan
     readonly string modelo;
     readonly List<string> failures = new List<string>();
     int completed;
+    Func<string,Bitmap> render;
+    bool macro;
+    readonly List<string> outputs=new List<string>();
 
     SakiRealEsrgan(int escala, bool anime)
     {
@@ -36,12 +39,13 @@ internal sealed class SakiRealEsrgan
         modelo = anime ? "realesrgan-x4plus-anime" : "realesrgan-x4plus";
     }
 
-    internal static void Executar(List<string> arquivos, int escala, bool anime)
+    internal static void Executar(List<string> arquivos, int escala, bool anime, Func<string,Bitmap> render=null, bool macro=false,List<string> saved=null)
     {
         if (arquivos == null || arquivos.Count == 0) return;
         if (escala != 2 && escala != 4) throw new ArgumentException(SakiText.UnsupportedScale);
-        var motor = new SakiRealEsrgan(escala, anime);
+        var motor = new SakiRealEsrgan(escala, anime){render=render,macro=macro};
         if (motor.Disponivel()) motor.MostrarProgresso(arquivos);
+        if(saved!=null)saved.AddRange(motor.outputs);
     }
 
     bool Disponivel()
@@ -138,7 +142,18 @@ internal sealed class SakiRealEsrgan
             if (!File.Exists(original)) throw new FileNotFoundException(SakiText.InputNotFound, original);
             string ext = Path.GetExtension(original).ToLowerInvariant();
             string entrada = original;
-            if (ext != ".jpg" && ext != ".jpeg" && ext != ".png" && ext != ".webp") {
+            Size expected=Size.Empty;
+            if(render!=null){
+                temporario=Path.Combine(Path.GetTempPath(),"SAKI_Render_"+Guid.NewGuid().ToString("N")+".png");
+                using(var image=render(original)){
+                    if(worker.CancellationPending)return false;
+                    expected=new Size(checked(image.Width*escala),checked(image.Height*escala));
+                    using(var stream=new FileStream(temporario,FileMode.CreateNew,FileAccess.Write,FileShare.None))
+                        image.Save(stream,ImageFormat.Png);
+                }
+                entrada=temporario;
+            }
+            else if (ext != ".jpg" && ext != ".jpeg" && ext != ".png" && ext != ".webp") {
                 temporario = Path.Combine(Path.GetTempPath(), "SAKI_AI_" + Guid.NewGuid().ToString("N") + ".png");
                 using (Image img = SakiImageIO.CarregarImagem(original)) {
                     using (Bitmap bmp = new Bitmap(img)) bmp.Save(temporario, ImageFormat.Png);
@@ -148,7 +163,7 @@ internal sealed class SakiRealEsrgan
             string baseName = Path.GetFileNameWithoutExtension(original);
             string suffix = anime ? "anime" : "photo";
             string dir = Path.GetDirectoryName(original);
-            string name = baseName + "_SR" + escala + "x_" + suffix;
+            string name = baseName + (macro?"_Macro_":"_SR") + escala + "x_" + suffix;
             string destino = Path.Combine(dir, name + ".png");
             // Reserve a private output before starting the external engine.
             string pending = Path.Combine(dir, ".saki-" + Guid.NewGuid().ToString("N") + ".png");
@@ -165,7 +180,14 @@ internal sealed class SakiRealEsrgan
             if (worker.CancellationPending) return false;
             if (!File.Exists(stage) || new FileInfo(stage).Length == 0)
                 throw new IOException(SakiText.AiToolDidNotProduceA);
-            SakiOutput.MoverConversaoSemSobrescrever(stage, destino);
+            if(!expected.IsEmpty){
+                using(var output=Image.FromFile(stage)){
+                    if(output.RawFormat.Guid!=ImageFormat.Png.Guid||output.Size!=expected)
+                        throw new InvalidDataException(SakiText.AiToolDidNotProduceA);
+                }
+            }
+            if(worker.CancellationPending)return false;
+            outputs.Add(SakiOutput.MoverConversaoSemSobrescrever(stage, destino));
             stage = null;
             completed++;
         }

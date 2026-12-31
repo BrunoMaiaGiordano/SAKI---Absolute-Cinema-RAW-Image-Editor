@@ -251,6 +251,14 @@
     internal const string ErrorLoading = "Error loading ";
     internal const string ViewerTitle = "View - [{0}/{1}] - {2} | I: Info";
 
+    internal const string ZoomActualSize = "Actual size (1:1)";
+    internal const string ZoomResolution = "Resolution after Crop and Straighten";
+    internal const string CollageTool = "Create Collage";
+    internal const string RenamePhotos = "Rename";
+    internal const string BatchRenameNote = "Selected files will receive sequential names. Extensions and associated XMP files are preserved.";
+    internal const string SingleRenameNote = "Enter a new name without the extension. The file and its associated XMP files will be renamed.";
+    internal const string SharedXmpKept = "Shared XMP was kept under its original name.";
+    internal const string SaveRenamedSession = "Save Session to update your named .saki file.";
     // Collage
     internal const string AutomaticGrid = "Automatic grid";
     internal const string CustomGrid = "Custom grid";
@@ -399,10 +407,9 @@
     internal const string RestoreTheActivePhotoOnlyCtrl = "Restore the active photo only (Ctrl+O).";
     internal const string AlsoSaveEditableXmpRecipesBefore = "Also save editable XMP recipes before export. Original photographs are not changed.";
     internal const string CheckPhotosAcrossPagesClickTo = "Check photos across pages. Click to add or remove. Shift+click for a range.";
-    internal const string LowprofileTip = "LowProfile - review all photos for duplicate or similar frames, exposure, brightness and framing";
+    internal const string LowprofileTip = "LowProfile · Duplicates, similar frames, focus, noise, exposure and framing";
     internal const string LensCorrectionManualSelectedPhotos = "Lens Correction (manual, selected photos)";
     internal const string RedEyeRemovalSelectedPhoto = "Red Eye Removal (selected photo)";
-    internal const string AdjustmentBrushKActivePhotoOnly = "Adjustment Brush (K) - active photo only";
     internal const string ColorGradingShadowsMidtonesAndHighlights = "Color Grading - shadows, midtones and highlights";
     internal const string ClippingWarningJRedHighlightsBlue = "Clipping Warning (J) - red highlights, blue shadows. Preview only.";
     internal const string WhiteBalanceEyedropperSelectedPhoto = "White balance eyedropper (selected photo)";
@@ -615,7 +622,8 @@
     internal const string AlignRedAndBlueWithGreen = "Align red and blue with green. Adjust scale to reduce lateral color fringes.";
     internal const string QuadTool = "Perspective (P) · Four corners · Active photo by default";
     internal const string QuadActive = "Active photo only";
-    internal const string QuadHint = "Drag the four corners to outline a flat surface. Preview fills the original frame with the marked area, before Crop and Straighten.";
+    internal const string QuadHint = "Drag the four corners or adjust Vertical and Horizontal relative to the current shape. The preview includes existing Crop and Straighten.";
+    internal const string QuadKeepGeometry = "Keep Crop / Straighten (active photo)";
     internal const string QuadPreview = "Live Preview";
     internal const string QuadGrid = "Grid";
     internal const string BlurTool = "Lens Blur (L) · Camera, Subject, Magic Wand";
@@ -694,6 +702,22 @@
     internal const string PhotosSelected = " photos selected";
     internal const string ApplyCount = "Apply (";
 
+    internal const string LowNoise = "Excessive noise";
+    internal const string LowBlur = "Possible blur";
+    internal const string LowLights = "Clipped highlights";
+    internal const string LowDarks = "Crushed shadows";
+    internal const string LowContrastReason = "Low contrast";
+    internal const string AiEditorTip = "AI Upscale · Selected photos with current edits → new 4× PNG files";
+    internal const string BarrelEffect = "Barrel";
+    internal const string CircleEffect = "Circular fisheye";
+    internal const string MacroBlur = "Background blur";
+    internal const string SavedOutside = "PNG saved but could not be added to this session.";
+    internal const string MacroPick = "Move or resize the frame. Click the detail preview to set focus. Save adds the new PNG to this session.";
+    internal const string MacroExport = "Save and add 4× PNG…";
+    internal const string OpticsOff = "No effect";
+    internal const string PinEffect = "Pincushion";
+    internal const string FishEffect = "Fisheye";
+    internal const string EffectAmount = "Amount";
     // LowProfile
     internal const string AlreadyInLowprofile = "Already in Lowprofile.";
     internal const string FileChangedDuringReview = "File changed during review.";
@@ -735,4 +759,56 @@
     internal const string UnsavedWarning = "Moved photos leave this batch, including any unsaved edits on those photos. Existing files will not be overwritten.";
 
     #endregion
+}
+
+internal static partial class SakiText
+{
+    internal const string LBKeepSharp = "Subject";
+    internal const string LBMarkBack = "Background";
+    internal const string LBAddDefocus = "Add blur";
+    internal const string LBProtectFocus = "Protect";
+    internal const string LBDepthHelp = "Paint depth. Higher opacity means more blur. Protect brings detail back into focus.";
+    internal const string LBNext = "Mark the background with − or right-click.", LBMore = "Click to add more background points.";
+    internal const string LBSelectHelp = "Click the subject to keep it sharp.";
+    internal const string LBColorHelp = "Magic Wand (W). Click to add similar colors to the blur. Right-click to protect them. Brush edits take priority.";
+    internal const string LBSharpTip = "Click inside the subject. Add more points on parts that should stay sharp.";
+    internal const string LBBackTip = "Mark the background after the subject. You can also right-click while marking the subject.";
+    internal const string LBModeTip = "Choose Background, Manual or Tilt-Shift.";
+    internal const string LBStrengthTip = "Adjust the blur radius independently of F-Stop. Zero turns off the effect.";
+    internal const string LBApertureTip = "Lower F-Stop values produce stronger blur. Adjust the distances in Camera for the scene.";
+    internal const string LBFocusTip = "Drag the center to move focus. Drag an edge to change the focused area.";
+    internal const string LBTransitionTip = "Higher values soften the transition between sharp and blurred areas.";
+    internal const string LBToleranceTip = "Increase to include more colors. Contiguous limits selection to touching pixels.";
+    internal const string LBRefineTip = "Paint over the image to increase blur. Right-drag to protect details.";
+    internal const string LBProtectTip = "Paint over areas that should remain in focus.";
+    internal const string LBOpticTip = "Simulate aperture and highlights using focal length, focus distance and background distance.";
+    internal const string LBBandAngle = "Angle (°)";
+    internal const string LBBandSize = "Half-width (%)";
+    internal const string LBSoftEdge = "Transition (%)";
+    internal const string LBExtent = "Subject coverage (%)";
+    internal const string LBCoverTip = "Increase to keep more of the subject sharp.";
+    internal const string LBUndoPoint = "Undo point";
+    internal const string LBBlurPower = "Blur strength (%)";
+    internal const string LBBandHelp = "Drag the center or edges of the band. Adjust the angle in the Focus tab.";
+    internal const string LBFocusTab = "Focus";
+    internal const string LBBrushTab = "Refine mask";
+    internal const string LBBrushSizeTip = "Brush radius relative to the shorter side of the photo.";
+    internal const string LBIrisTip = "Choose the shape of out-of-focus lights.";
+    internal const string LBDistanceTip = "Set the distance from the camera in meters. Keep the background farther than the subject.";
+    internal const string LBOverlayTip = "Show Mask reveals the blur area in pink.";
+}
+
+internal static partial class SakiText
+{
+    internal const string LBPreview="Preview", LBClearPoints="Clear points", LBClearColors="Clear colors";
+}
+
+internal static partial class SakiText
+{
+    internal const string ExitSessionQuestion = "Save this session before closing Absolute CINEMA?";
+    internal const string ExitForExport = "Save this session before exporting and closing the editor?";
+    internal const string ExitForSession = "Save the current session before opening another one?";
+    internal const string ExitSessionDetail = "The .saki file stores the photo list, selection and edits. If you continue without saving, unsaved changes will be lost.";
+    internal const string SkipSessionSave = "Continue without saving";
+    internal const string SessionLoadingWait = "Photos are loading. Please try saving again when loading finishes.";
 }

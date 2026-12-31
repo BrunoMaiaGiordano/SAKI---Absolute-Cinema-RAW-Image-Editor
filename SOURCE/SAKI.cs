@@ -182,7 +182,9 @@ internal static class Program
     {
         try
         {
-            List<string> files = explorer ? SakiShellSelection.Receive(acao) : EscolherFotos(acao=="-photoedit");
+            List<string> files = explorer
+                ? (acao=="-photoedit" ? SakiShellSelection.ReceiveForEditor() : SakiShellSelection.Receive(acao))
+                : EscolherFotos(acao=="-photoedit");
             if (files == null || files.Count == 0) return;
             if(!explorer&&acao=="-photoedit"&&files.Exists(SakiWorkspace.IsSessionFile)){
                 if(files.Count!=1){MessageBox.Show(SakiText.OpenOneSession,"SAKI");return;}
@@ -318,7 +320,8 @@ sealed class SakiEscapeFilter : IMessageFilter
         if ((message.LParam.ToInt64() & (1L << 30)) != 0) return true;
         ComboBox combo = focus as ComboBox ?? window.ActiveControl as ComboBox;
         if (combo != null && combo.DroppedDown) { combo.DroppedDown = false; return true; }
-        if (window is SakiPhotoEditorForm) return true;
+        var editor=window as SakiPhotoEditorForm;
+        if(editor!=null){editor.DismissView();return true;}
         window.Close();
         return true;
     }
@@ -346,6 +349,7 @@ class SakiWindow : Form
     }
     protected override void OnShown(EventArgs e)
     {
+        if(SakiTheme.Dark)SakiTheme.Apply(this);
         PresentWindow();
         base.OnShown(e);
     }
@@ -375,59 +379,22 @@ internal static class SakiDesktopShortcut
         if(String.IsNullOrEmpty(folder)||!Directory.Exists(folder))throw new DirectoryNotFoundException("Desktop");
         return Path.Combine(folder,Title+".lnk");
     }
-    static string IconPath()
+    static string LegacyIconPath()
     {
         return Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),"SAKI","AbsoluteCinema.ico");
     }
-    // The existing 600 x 319 embedded logo has the illustration on the left.
-    internal static Bitmap Artwork(Bitmap logo)
+    internal static string ResolveIcon(bool session)
     {
-        int width=(int)Math.Round(logo.Width*300.0/600);
-        var square=new Bitmap(logo.Height,logo.Height,PixelFormat.Format32bppArgb);
-        using(var g=Graphics.FromImage(square)){
-            g.Clear(Color.Black);
-            int left=(square.Width-width)/2;
-            for(int y=0;y<logo.Height;y++)for(int x=0;x<width;x++){
-                Color c=logo.GetPixel(x,y);
-                int v=c.A*(255-c.R)/255;
-                if(left+x>=0&&left+x<square.Width)square.SetPixel(left+x,y,Color.FromArgb(v,v,v));
-            }
-        }
-        return square;
+        string file=Path.Combine(Application.StartupPath,session?"SAKI_Session.ico":"AbsoluteCinema.ico");
+        if(!File.Exists(file))throw new FileNotFoundException("SAKI icon",file);
+        return file;
     }
-    internal static void WriteIcon(BinaryWriter writer,Bitmap source)
+    static bool KnownIcon(string location)
     {
-        int[] sizes={16,20,24,32,40,48,64,96,128,256};
-        var frames=new List<byte[]>();
-        int offset=6+sizes.Length*16;
-        writer.Write((ushort)0);writer.Write((ushort)1);writer.Write((ushort)sizes.Length);
-        foreach(int size in sizes){
-            using(var image=new Bitmap(size,size,PixelFormat.Format32bppArgb))
-            using(var stream=new MemoryStream()){
-                using(var g=Graphics.FromImage(image)){
-                    g.Clear(Color.Black);
-                    g.InterpolationMode=System.Drawing.Drawing2D.InterpolationMode.HighQualityBicubic;
-                    g.PixelOffsetMode=System.Drawing.Drawing2D.PixelOffsetMode.Half;
-                    int margin=Math.Max(1,size/20);
-                    g.DrawImage(source,new Rectangle(margin,margin,size-2*margin,size-2*margin),0,0,source.Width,source.Height,GraphicsUnit.Pixel);
-                }
-                image.Save(stream,ImageFormat.Png);
-                byte[] frame=stream.ToArray();frames.Add(frame);
-                byte dim=(byte)(size==256?0:size);
-                writer.Write(dim);writer.Write(dim);writer.Write((ushort)0);
-                writer.Write((ushort)1);writer.Write((ushort)32);
-                writer.Write(frame.Length);writer.Write(offset);offset+=frame.Length;
-            }
-        }
-        foreach(byte[] frame in frames)writer.Write(frame);
-    }
-    internal static string EnsureIcon()
-    {
-        string path=IconPath();
-        using(var logo=SakiCinemaLogo.Create())
-        using(var square=Artwork(logo))
-            SakiWorkspace.Write(path,delegate(BinaryWriter w){WriteIcon(w,square);});
-        return path;
+        string file=IconFile(location);
+        // Accept shortcuts from the previous installer as well.
+        return String.Equals(file,LegacyIconPath(),StringComparison.OrdinalIgnoreCase)||
+            String.Equals(file,Path.Combine(Application.StartupPath,"AbsoluteCinema.ico"),StringComparison.OrdinalIgnoreCase);
     }
     static object Invoke(object obj,string name,BindingFlags flags,params object[] args)
     {
@@ -435,7 +402,7 @@ internal static class SakiDesktopShortcut
     }
     static void Manage(bool remove)
     {
-        string path=LinkPath(),icon=IconPath();
+        string path=LinkPath();
         if(remove&&!File.Exists(path))return;
         object shell=null,link=null;
         try{
@@ -446,13 +413,13 @@ internal static class SakiDesktopShortcut
                 string args=(string)Invoke(link,"Arguments",BindingFlags.GetProperty);
                 string location=(string)Invoke(link,"IconLocation",BindingFlags.GetProperty);
                 if(!String.Equals(target,Application.ExecutablePath,StringComparison.OrdinalIgnoreCase)||
-                    args!=Args||!String.Equals(IconFile(location),icon,StringComparison.OrdinalIgnoreCase)){
+                    args!=Args||!KnownIcon(location)){
                     if(remove)return;
                     throw new IOException(SakiText.ShortcutExists+" "+path);
                 }
             }
             if(remove){File.Delete(path);return;}
-            if(!File.Exists(icon))EnsureIcon();
+            string icon=ResolveIcon(false);
             Invoke(link,"TargetPath",BindingFlags.SetProperty,Application.ExecutablePath);
             Invoke(link,"Arguments",BindingFlags.SetProperty,Args);
             Invoke(link,"WorkingDirectory",BindingFlags.SetProperty,Application.StartupPath);
@@ -526,6 +493,7 @@ internal static class SakiInstaller
             if (artwork.Image != null) artwork.Image.Dispose();
             installForm.Dispose();
         }
+        if(result==DialogResult.Retry){SakiExplorer.DesinstalarCaniveteLocal();return;}
         FinalizarInstalacao(result, avisosInstalacao);
     }
 
@@ -573,6 +541,8 @@ internal static class SakiInstaller
             Text = SakiText.Cancel, Left = 525, Top = 264, Width = 129, Height = 39,
             DialogResult = DialogResult.No
         };
+        var uninstall=new Button{Text=SakiProText.T("Uninstall…","Desinstalar…"),Left=257,Top=264,Width=116,Height=39,DialogResult=DialogResult.Retry};
+        installForm.Controls.Add(uninstall);
         installForm.Controls.AddRange(new Control[] {
             artwork, heading, subtitle, tagline, prompt, scope, author, btnInstall, btnCancel
         });
@@ -640,7 +610,7 @@ internal static class SakiExplorer
 
         SakiShellSelection.Register(exePath);
         string sessionIcon=icone;
-        try{sessionIcon="\""+SakiDesktopShortcut.EnsureIcon()+"\",0";}
+        try{sessionIcon="\""+SakiDesktopShortcut.ResolveIcon(true)+"\",0";}
         catch(Exception ex){avisos.Add(SakiText.InstallerIcon+ex.Message);}
         try{RegisterSessionFile(exePath,sessionIcon);}
         catch(Exception ex){avisos.Add(SakiText.SessionFileType+": "+ex.Message);}
@@ -761,9 +731,41 @@ internal static class SakiExplorer
         }
     }
 
+    static bool CleanupOptions(List<string> failures)
+    {
+        var files=new List<string>();
+        long bytes=0;
+        string root=SakiAsset.Root;
+        try{
+            if(Directory.Exists(root)&&(new DirectoryInfo(root).Attributes&FileAttributes.ReparsePoint)==0){
+                foreach(var asset in new[]{SakiAsset.Subject,SakiAsset.Depth,SakiAsset.Expand,SakiAsset.Model,SakiAsset.Engine}){
+                    var info=new FileInfo(Path.Combine(root,asset.Name));
+                    if(!info.Exists||(info.Attributes&FileAttributes.ReparsePoint)!=0)continue;
+                    bytes+=info.Length;files.Add(info.FullName);
+                }
+            }
+        }catch(Exception ex){failures.Add(ex.Message);}
+        Func<string,string,string> t=SakiProText.T;
+        using(var dialog=new SakiWindow{Text=SakiText.SakiUninstall,ClientSize=new Size(472,185),StartPosition=FormStartPosition.CenterScreen,FormBorderStyle=FormBorderStyle.FixedDialog,MinimizeBox=false,MaximizeBox=false}){
+            var models=new CheckBox{Text=t("Delete downloaded AI models","Excluir modelos de IA baixados")+" ("+(bytes/1048576.0).ToString("N1")+" MiB)",Left=15,Top=16,Width=444,Checked=files.Count>0,Enabled=files.Count>0};
+            var prefs=new CheckBox{Text=t("Reset theme and last session location","Redefinir tema e local da última sessão"),Left=15,Top=46,Width=444};
+            var note=new Label{Text=t("Photos, sessions, ratings, ICC profiles and XMP files will be kept.","Fotos, sessões, classificações, perfis ICC e arquivos XMP serão mantidos."),Left=15,Top=86,Width=440,Height=42};
+            var yes=new Button{Text=t("Uninstall","Desinstalar"),DialogResult=DialogResult.OK,Left=210,Top=137,Width=116,Height=32};
+            var no=new Button{Text=SakiText.Cancel,DialogResult=DialogResult.Cancel,Left=337,Top=137,Width=116,Height=32};
+            dialog.Controls.AddRange(new Control[]{models,prefs,note,yes,no});dialog.CancelButton=no;
+            if(dialog.ShowDialog()!=DialogResult.OK)return false;
+            if(!models.Checked)files.Clear();
+            if(prefs.Checked){files.Add(SakiWorkspace.FilePath("LastSession.path"));files.Add(SakiWorkspace.FilePath("Dark.theme"));}
+            foreach(var path in files){
+                try{File.Delete(path);}catch(Exception ex){failures.Add(ex.Message);}
+            }
+        }
+        return true;
+    }
     internal static void DesinstalarCaniveteLocal()
     {
         List<string> falhas = new List<string>();
+        if(!CleanupOptions(falhas))return;
         foreach (string ext in SakiImageIO.Extensions)
             RemoverChaveRegistro(string.Format(baseMenuPath, ext), falhas);
         foreach(string ext in SakiRaw.Extensions)RemoverChaveRegistro(string.Format(baseMenuPath,ext),falhas);
@@ -845,6 +847,93 @@ internal static class SakiShellSelection
     static extern int CoRevokeClassObject(uint cookie);
     [DllImport("ole32.dll")]
     static extern int CoWaitForMultipleHandles(uint flags, uint timeout, uint count, ref IntPtr handle, out uint index);
+
+    [DllImport("user32.dll")]
+    static extern IntPtr GetForegroundWindow();
+
+    internal static List<string> ReceiveForEditor()
+    {
+        IntPtr owner = GetForegroundWindow();
+        var files = Receive("-photoedit");
+        if (files.Count != 1 || owner == IntPtr.Zero || GetForegroundWindow() != owner) return files;
+        List<string> selection;
+        try { selection = ActiveSelection(owner, files[0]); }
+        catch (Exception ex)
+        {
+            Trace.TraceWarning("Explorer selection unavailable: {0}", ex.Message);
+            return files;
+        }
+        if (selection == null || GetForegroundWindow() != owner) return files;
+        return selection;
+    }
+
+    // Use late binding so the Windows build needs no additional interop assembly.
+    static object ShellMember(object obj, string name, params object[] args)
+    {
+        return obj.GetType().InvokeMember(name, BindingFlags.InvokeMethod | BindingFlags.GetProperty |
+            BindingFlags.Instance | BindingFlags.Public, null, obj, args);
+    }
+    static void ReleaseShell(object obj)
+    {
+        if (obj != null && Marshal.IsComObject(obj)) Marshal.ReleaseComObject(obj);
+    }
+    static List<string> ActiveSelection(IntPtr owner, string anchor)
+    {
+        object shell = null, windows = null;
+        try
+        {
+            shell = Activator.CreateInstance(Type.GetTypeFromProgID("Shell.Application",true));
+            windows = ShellMember(shell,"Windows");
+            return FindSelection(windows,owner,anchor);
+        }
+        finally { ReleaseShell(windows); ReleaseShell(shell); }
+    }
+    internal static List<string> FindSelection(object windows, IntPtr owner, string anchor)
+    {
+        List<string> match = null;
+        int count = Convert.ToInt32(ShellMember(windows,"Count"));
+        for (int i=0; i<count; i++)
+        {
+            object window=null, document=null, items=null;
+            try
+            {
+                window=ShellMember(windows,"Item",i);
+                if (window==null || Convert.ToInt64(ShellMember(window,"HWND"))!=owner.ToInt64()) continue;
+                document=ShellMember(window,"Document");
+                items=ShellMember(document,"SelectedItems");
+                var photos=SelectedPhotos(items,anchor);
+                if (photos==null) continue;
+                if (match!=null) return null;
+                match=photos;
+            }
+            finally { ReleaseShell(items); ReleaseShell(document); ReleaseShell(window); }
+        }
+        return match;
+    }
+    static List<string> SelectedPhotos(object items, string anchor)
+    {
+        int count=Convert.ToInt32(ShellMember(items,"Count"));
+        if (count<2) return null;
+        var formats=new HashSet<string>(SakiImageIO.Extensions,StringComparer.OrdinalIgnoreCase);
+        formats.UnionWith(SakiRaw.Extensions);
+        var seen=new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+        var photos=new List<string>(count);
+        for (int i=0; i<count; i++)
+        {
+            object item=ShellMember(items,"Item",i);
+            try
+            {
+                string path=ShellMember(item,"Path") as string;
+                if (string.IsNullOrEmpty(path) || !Path.IsPathRooted(path)) continue;
+                if (!formats.Contains(Path.GetExtension(path).TrimStart('.'))) continue;
+                if (File.Exists(path) && seen.Add(path)) photos.Add(path);
+            }
+            finally { ReleaseShell(item); }
+        }
+        if (photos.Count<2 || !seen.Contains(anchor) || Convert.ToInt32(ShellMember(items,"Count"))!=count)
+            return null;
+        return photos;
+    }
 
     internal static List<string> Receive(string action)
     {
@@ -1187,44 +1276,44 @@ internal static partial class SakiText
 {
     internal const string LowProfile = "LowProfile";
     internal const string ProductName = "Swiss Army Knife of Images";
-    internal const string Undo = "Undo";
-    internal const string Redo = "Redo";
-    internal const string Strength = "Strength (%)";
-    internal const string Contrast = "Contrast";
-    internal const string Saturation = "Saturation";
-    internal const string ExposureEv = "Exposure (EV)";
-    internal const string SmartPhotometry = "Smart Photometry";
-    internal const string Temperature = "Temperature";
-    internal const string Highlights = "Highlights";
-    internal const string Shadows = "Shadows";
-    internal const string Clarity = "Clarity";
-    internal const string NatureDetails = "Nature Details";
+    internal const string Undo = Culture=="pt-BR"?"Desfazer":"Undo";
+    internal const string Redo = Culture=="pt-BR"?"Refazer":"Redo";
+    internal const string Strength = Culture=="pt-BR"?"Intensidade (%)":"Strength (%)";
+    internal const string Contrast = Culture=="pt-BR"?"Contraste":"Contrast";
+    internal const string Saturation = Culture=="pt-BR"?"Saturação":"Saturation";
+    internal const string ExposureEv = Culture=="pt-BR"?"Exposição (EV)":"Exposure (EV)";
+    internal const string SmartPhotometry = Culture=="pt-BR"?"Fotometria inteligente":"Smart Photometry";
+    internal const string Temperature = Culture=="pt-BR"?"Temperatura":"Temperature";
+    internal const string Highlights = Culture=="pt-BR"?"Altas luzes":"Highlights";
+    internal const string Shadows = Culture=="pt-BR"?"Sombras":"Shadows";
+    internal const string Clarity = Culture=="pt-BR"?"Claridade":"Clarity";
+    internal const string NatureDetails = Culture=="pt-BR"?"Detalhes naturais":"Nature Details";
     internal const string GpuAuto = "GPU (Auto)";
-    internal const string CropC = "Crop (C)";
-    internal const string StraightenH = "Straighten (H)";
-    internal const string SmartColorization = "Smart Colorization";
-    internal const string Tint = "Tint";
-    internal const string StandardRaw = "Standard RAW";
-    internal const string NeutralRaw = "Neutral RAW";
+    internal const string CropC = Culture=="pt-BR"?"Recortar (C)":"Crop (C)";
+    internal const string StraightenH = Culture=="pt-BR"?"Endireitar (H)":"Straighten (H)";
+    internal const string SmartColorization = Culture=="pt-BR"?"Colorização inteligente":"Smart Colorization";
+    internal const string Tint = Culture=="pt-BR"?"Matiz":"Tint";
+    internal const string StandardRaw = Culture=="pt-BR"?"RAW padrão":"Standard RAW";
+    internal const string NeutralRaw = Culture=="pt-BR"?"RAW neutro":"Neutral RAW";
     internal const string ChromaticAberration = "Chromatic aberration";
     internal const string LensCorrection = "Lens Correction";
     internal const string SpotRemoval = "Spot removal";
     internal const string RedEyeRemoval = "Red Eye Removal";
     internal const string LocalAdjustments = "Local adjustments";
     internal const string ColorGrading = "Color Grading";
-    internal const string RgbHistogram = "RGB histogram";
-    internal const string Red = "Red";
-    internal const string Green = "Green";
-    internal const string Blue = "Blue";
+    internal const string RgbHistogram = Culture=="pt-BR"?"Histograma RGB":"RGB histogram";
+    internal const string Red = Culture=="pt-BR"?"Vermelho":"Red";
+    internal const string Green = Culture=="pt-BR"?"Verde":"Green";
+    internal const string Blue = Culture=="pt-BR"?"Azul":"Blue";
     internal const string Open = "open";
-    internal const string SakiMetadata = "SAKI | Metadata";
-    internal const string AdjustmentBrush = "Adjustment Brush";
-    internal const string RadiusShortSide = "Radius (% short side)";
-    internal const string Feather = "Feather (%)";
+    internal const string SakiMetadata = Culture=="pt-BR"?"SAKI | Metadados":"SAKI | Metadata";
+    internal const string AdjustmentBrush = Culture=="pt-BR"?"Pincel de ajuste":"Adjustment Brush";
+    internal const string RadiusShortSide = Culture=="pt-BR"?"Raio (% lado menor)":"Radius (% short side)";
+    internal const string Feather = Culture=="pt-BR"?"Suavidade (%)":"Feather (%)";
     internal const string ImportedCategory = "User Imported";
-    internal const string ManualCorrection = "Manual correction · ";
-    internal const string CheckFraming = "Check framing";
-    internal const string SakiAiResize = "SAKI | AI Resize";
+    internal const string ManualCorrection = Culture=="pt-BR"?"Correção manual · ":"Manual correction · ";
+    internal const string CheckFraming = Culture=="pt-BR"?"Verificar enquadramento":"Check framing";
+    internal const string SakiAiResize = Culture=="pt-BR"?"SAKI | Redimensionar com IA":"SAKI | AI Resize";
 
     internal static string[] MetadataFields(bool full)
     {
@@ -1477,12 +1566,20 @@ internal static class SakiImageIO
 
     internal static Bitmap SakiPhotoThumbnail(string path, int maxSide)
     {
-        if(SakiRaw.IsRaw(path))return SakiRaw.Decode(path,maxSide).Bitmap8();
+        Size ignored;
+        return SakiPhotoThumbnail(path,maxSide,out ignored);
+    }
+    internal static Bitmap SakiPhotoThumbnail(string path,int maxSide,out Size native)
+    {
+        if(SakiRaw.IsRaw(path)){
+            var raw=SakiRaw.Decode(path,maxSide);native=raw.NativeSize;return raw.Bitmap8();
+        }
         using (FileStream stream = new FileStream(path, FileMode.Open, FileAccess.Read, FileShare.Read))
         using (Image source = LerImagemConversao(stream))
         {
             SakiOutput.VerificarImagemEstatica(source);
             OrientarFotoEdicao(source);
+            native=source.Size;
             double scale = Math.Min(1.0, (double)maxSide / Math.Max(source.Width, source.Height));
             Bitmap thumb = new Bitmap(Math.Max(1, (int)Math.Round(source.Width * scale)),
                 Math.Max(1, (int)Math.Round(source.Height * scale)), PixelFormat.Format32bppArgb);
@@ -1490,7 +1587,9 @@ internal static class SakiImageIO
                 using (Graphics g = Graphics.FromImage(thumb))
                 using (ImageAttributes wrap = new ImageAttributes()) {
                     g.CompositingMode = System.Drawing.Drawing2D.CompositingMode.SourceCopy;
-                    g.InterpolationMode = System.Drawing.Drawing2D.InterpolationMode.HighQualityBicubic;
+                    g.InterpolationMode = maxSide<=420&&scale<0.5
+                        ? System.Drawing.Drawing2D.InterpolationMode.Bilinear
+                        : System.Drawing.Drawing2D.InterpolationMode.HighQualityBicubic;
                     wrap.SetWrapMode(System.Drawing.Drawing2D.WrapMode.TileFlipXY);
                     g.DrawImage(source, new Rectangle(0, 0, thumb.Width, thumb.Height), 0, 0, source.Width, source.Height, GraphicsUnit.Pixel, wrap);
                 }
@@ -2116,10 +2215,10 @@ internal static class SakiFileTools
 
 internal static class SakiResize
 {
-    internal static void AbrirJanelaRedimensionarIA(List<string> arquivos)
+    internal static void AbrirJanelaRedimensionarIA(List<string> arquivos,Func<string,Bitmap> render=null,bool macro=false,List<string> saved=null)
     {
         using (Form form = new SakiWindow {
-            Text = "SAKI | Restore with AI - " + arquivos.Count + SakiText.ImageS,
+            Text = (render==null?"SAKI | Restore with AI - ":macro?"SAKI | Macro Emulator - ":"SAKI | AI Upscale - ") + arquivos.Count + SakiText.ImageS,
             ClientSize = new Size(374, 182), FormBorderStyle = FormBorderStyle.FixedDialog,
             MaximizeBox = false, MinimizeBox = false, StartPosition = FormStartPosition.CenterScreen,
             BackColor = Color.White, Font = new Font("Segoe UI", 9f)
@@ -2156,7 +2255,7 @@ internal static class SakiResize
                 int escala = 4;
                 bool anime = opcao == 1;
                 form.Hide();
-                SakiRealEsrgan.Executar(arquivos, escala, anime);
+                SakiRealEsrgan.Executar(arquivos, escala, anime, render, macro, saved);
             }
         }
     }
@@ -2319,9 +2418,12 @@ sealed class SakiCollageForm : SakiWindow
     readonly Button colorButton = new Button { Text = SakiText.Choose };
     Color customColor = Color.FromArgb(192, 30, 83);
     bool ready;
+    readonly Func<string,int,Bitmap> render;
+    readonly List<string> saved;
 
-    public SakiCollageForm(List<string> paths)
+    public SakiCollageForm(List<string> paths,Func<string,int,Bitmap> imageRenderer=null,List<string> savedFiles=null)
     {
+        render=imageRenderer;saved=savedFiles;
         Text = SakiText.SakiCreateCollage;
         ClientSize = new Size(870, 570);
         FormBorderStyle = FormBorderStyle.FixedDialog;
@@ -2366,7 +2468,7 @@ sealed class SakiCollageForm : SakiWindow
         foreach (NumericUpDown number in new[] { columns, canvasW, canvasH, gap, margin })
             number.ValueChanged += delegate { RefreshPreview(); };
         List<string> sorted = new List<string>(paths);
-        sorted.Sort(StringComparer.OrdinalIgnoreCase);
+        if(render==null)sorted.Sort(StringComparer.OrdinalIgnoreCase);
         AddPaths(sorted);
         ready = true;
         RefreshPreview();
@@ -2395,7 +2497,7 @@ sealed class SakiCollageForm : SakiWindow
     {
         using (OpenFileDialog dialog = new OpenFileDialog {
             Multiselect = true, CheckFileExists = true,
-            Filter = SakiText.ImageFilter
+            Filter = "SAKI|*."+String.Join(";*.",SakiImageIO.Extensions)+";*."+String.Join(";*.",SakiRaw.Extensions)
         })
             if (dialog.ShowDialog(this) == DialogResult.OK) AddPaths(dialog.FileNames);
     }
@@ -2409,7 +2511,7 @@ sealed class SakiCollageForm : SakiWindow
             if (entries.Count >= MaxImages) { limitReached = true; break; }
             Entry entry = new Entry { Path = path };
             try {
-                WithImage(path, delegate(Image image) {
+                WithImage(path,384,delegate(Image image) {
                     double scale = Math.Min(1.0, 384.0 / Math.Max(image.Width, image.Height));
                     int w = Math.Max(1, (int)Math.Round(image.Width * scale));
                     int h = Math.Max(1, (int)Math.Round(image.Height * scale));
@@ -2451,39 +2553,10 @@ sealed class SakiCollageForm : SakiWindow
 
     #region Rendering and export
 
-    static void WithImage(string path, Action<Image> action)
+    void WithImage(string path,int maxSide,Action<Image> action)
     {
-        if (string.Equals(System.IO.Path.GetExtension(path), ".webp", StringComparison.OrdinalIgnoreCase))
-        {
-            using (Image img = SakiImageIO.CarregarImagem(path)) { action(img); }
-            return;
-        }
-        using (FileStream stream = new FileStream(path, FileMode.Open, FileAccess.Read, FileShare.Read))
-        using (Image img = SakiImageIO.IsModernFormat(path) || SakiImageIO.IsTiff(path)
-            ? SakiImageIO.LerImagemConversao(stream) : Image.FromStream(stream, true, true))
-        {
-            ApplyExifOrientation(img);
-            action(img);
-        }
-    }
-    static void ApplyExifOrientation(Image image)
-    {
-        const int Orientation = 0x0112;
-        if (Array.IndexOf(image.PropertyIdList, Orientation) < 0) return;
-        PropertyItem item = image.GetPropertyItem(Orientation);
-        if (item.Value == null || item.Value.Length < 2) return;
-        int orientation = item.Value[0] + (item.Value[1] << 8);
-        if (orientation > 8) orientation = item.Value[1] + (item.Value[0] << 8);
-        switch (orientation)
-        {
-            case 2: image.RotateFlip(RotateFlipType.RotateNoneFlipX); break;
-            case 3: image.RotateFlip(RotateFlipType.Rotate180FlipNone); break;
-            case 4: image.RotateFlip(RotateFlipType.Rotate180FlipX); break;
-            case 5: image.RotateFlip(RotateFlipType.Rotate90FlipX); break;
-            case 6: image.RotateFlip(RotateFlipType.Rotate90FlipNone); break;
-            case 7: image.RotateFlip(RotateFlipType.Rotate270FlipX); break;
-            case 8: image.RotateFlip(RotateFlipType.Rotate270FlipNone); break;
-        }
+        using(Bitmap image=render!=null?render(path,maxSide):SakiImageIO.SakiPhotoThumbnail(path,maxSide))
+            action(image);
     }
 
     Rectangle[] Cells(int w, int h)
@@ -2593,7 +2666,7 @@ sealed class SakiCollageForm : SakiWindow
                     }
                     else
                     {
-                        try { WithImage(entry.Path, delegate(Image img) { DrawImage(g, img, cell, crop); }); }
+                        try { WithImage(entry.Path,int.MaxValue,delegate(Image img) { DrawImage(g, img, cell, crop); }); }
                         catch (Exception ex) { throw new InvalidOperationException(System.IO.Path.GetFileName(entry.Path) + ": " + ex.Message, ex); }
                     }
                 }
@@ -2660,6 +2733,7 @@ sealed class SakiCollageForm : SakiWindow
                 }
                 File.Move(temp, dest); created = false;
                 MessageBox.Show(this, SakiText.CollageSavedOriginalImagesWereNot + dest, Text, MessageBoxButtons.OK, MessageBoxIcon.Information);
+                if(saved!=null){saved.Add(dest);DialogResult=DialogResult.OK;}
             }
             catch (Exception ex) { MessageBox.Show(this, SakiText.CouldNotSaveCollage + ex.Message, Text, MessageBoxButtons.OK, MessageBoxIcon.Error); }
             finally
@@ -2690,6 +2764,7 @@ sealed class SakiCollageForm : SakiWindow
 
     #endregion
 }
+
 
 #endregion
 

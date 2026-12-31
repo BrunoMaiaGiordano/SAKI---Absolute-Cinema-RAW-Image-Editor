@@ -251,6 +251,14 @@
     internal const string ErrorLoading = "Erro ao carregar ";
     internal const string ViewerTitle = "Visualizar - [{0}/{1}] - {2} | I: Informações";
 
+    internal const string ZoomActualSize = "Tamanho real (1:1)";
+    internal const string ZoomResolution = "Resolução após Crop e Straighten";
+    internal const string CollageTool = "Criar colagem";
+    internal const string RenamePhotos = "Renomear";
+    internal const string BatchRenameNote = "Os arquivos selecionados receberão nomes numerados. Extensões e arquivos XMP associados serão preservados.";
+    internal const string SingleRenameNote = "Digite o novo nome sem extensão. A foto e seus arquivos XMP associados serão renomeados.";
+    internal const string SharedXmpKept = "XMP compartilhado mantido com o nome original.";
+    internal const string SaveRenamedSession = "Use Salvar sessão para atualizar o arquivo .saki.";
     // Collage
     internal const string AutomaticGrid = "Grid automático";
     internal const string CustomGrid = "Grid personalizado";
@@ -399,11 +407,10 @@
     internal const string RestoreTheActivePhotoOnlyCtrl = "Restaurar apenas os ajustes da foto ativa (Ctrl+O).";
     internal const string AlsoSaveEditableXmpRecipesBefore = "Salvar também os ajustes em XMP antes de exportar. Os originais serão preservados.";
     internal const string CheckPhotosAcrossPagesClickTo = "Marque fotos em várias páginas. Clique para adicionar ou remover. Use Shift+clique para selecionar um intervalo.";
-    internal const string LowprofileTip = "LowProfile - procurar duplicatas e fotos semelhantes e avaliar Exposure, Brightness e Framing";
+    internal const string LowprofileTip = "LowProfile · Duplicatas, fotos semelhantes, foco, ruído, exposição e enquadramento";
     internal const string LensCorrectionManualSelectedPhotos = "Lens Correction - ajustes manuais nas fotos selecionadas";
     internal const string RedEyeRemovalSelectedPhoto = "Red Eye Removal - foto selecionada";
-    internal const string AdjustmentBrushKActivePhotoOnly = "Adjustment Brush (K) - apenas na foto ativa";
-    internal const string ColorGradingShadowsMidtonesAndHighlights = "Color Grading - ajuste Shadows, Midtones e Highlights";
+    internal const string ColorGradingShadowsMidtonesAndHighlights = "Gradação de cores - ajuste sombras, meios-tons e altas luzes";
     internal const string ClippingWarningJRedHighlightsBlue = "Clipping Warning (J) - Highlights em vermelho e Shadows em azul. Somente no Preview.";
     internal const string WhiteBalanceEyedropperSelectedPhoto = "White balance eyedropper - foto selecionada";
     internal const string LateralChromaticAberrationCorrectionSelectedPhoto = "Chromatic aberration - reduzir franjas de cor na foto selecionada";
@@ -615,25 +622,26 @@
     internal const string AlignRedAndBlueWithGreen = "Ajuste Red scale e Blue scale em relação ao canal Green para reduzir franjas de cor.";
     internal const string QuadTool = "Perspective (P) · Quatro cantos · Por padrão, apenas a foto ativa";
     internal const string QuadActive = "Apenas a foto ativa";
-    internal const string QuadHint = "Arraste os quatro cantos até as bordas de uma superfície plana. A prévia preenche o quadro original com a área marcada, antes de Crop e Straighten.";
+    internal const string QuadHint = "Arraste os quatro cantos ou ajuste Vertical e Horizontal a partir da forma atual. A prévia inclui Crop e Straighten.";
+    internal const string QuadKeepGeometry = "Manter Crop / Straighten (foto ativa)";
     internal const string QuadPreview = "Prévia ao vivo";
     internal const string QuadGrid = "Grade";
-    internal const string BlurTool = "Lens Blur (L) · Camera, Subject, Magic Wand";
+    internal const string BlurTool = "Desfoque de lente (L) · Câmera, Assunto, Varinha mágica";
     internal const string MasksTool = "Masks (M) · Radial, Linear, Adjustment Brush (K) e Sky Mask (S)";
     internal const string MasksTitle = "Masks · Ajustes locais";
-    internal const string ShowMaskOverlay = "Show Mask (O)";
+    internal const string ShowMaskOverlay = "Exibir máscara (O)";
     internal const string InvertMask = "Inverter máscara";
     internal const string NewMaskAction = "Nova máscara";
     internal const string UndoPaint = "Desfazer traço";
     internal const string RedoPaint = "Refazer traço";
-    internal const string SkyHint = "Refine o céu com Paint ou Erase. W alterna Magic Wand. O alterna Show Mask.";
+    internal const string SkyHint = "Refine o céu com Pintar ou Apagar. W alterna Varinha mágica. O alterna Exibir máscara.";
     internal const string SkySensitivity = "Sensibilidade (%)";
     internal const string BlurFocusHint = "Arraste para posicionar o foco. Ajuste o F-Stop para o bokeh. O oculta a máscara.";
-    internal const string BlurSkyHint = "Refine o céu com Magic Wand ou o pincel. Ajuste o F-Stop para o bokeh.";
+    internal const string BlurSkyHint = "Refine o céu com Varinha mágica ou o pincel. Ajuste o F-Stop para o bokeh.";
     internal const string BlurPaintHint = "Pinte para desfocar. O botão direito protege detalhes. Ajuste o F-Stop para controlar o desfoque.";
     internal const string PaintHint = "Paint adiciona à máscara. Arraste com o botão direito para apagar.";
     internal const string EraseHint = "Erase remove partes da máscara. Use Paint para recuperá-las.";
-    internal const string SetFocus = "Set Focus";
+    internal const string SetFocus = "Definir foco";
     internal const string FocusRadius = "Raio do foco (%)";
     internal const string ClearPick = "Limpar";
     internal const string WandTolerance = "Tolerância (%)";
@@ -694,6 +702,22 @@
     internal const string PhotosSelected = " fotos selecionadas";
     internal const string ApplyCount = "Aplicar (";
 
+    internal const string LowNoise = "Ruído excessivo";
+    internal const string LowBlur = "Possível desfoque";
+    internal const string LowLights = "Altas luzes estouradas";
+    internal const string LowDarks = "Sombras sem detalhe";
+    internal const string LowContrastReason = "Baixo contraste";
+    internal const string AiEditorTip = "AI Upscale · Fotos selecionadas com os ajustes atuais → novos PNG em 4×";
+    internal const string BarrelEffect = "Barril";
+    internal const string CircleEffect = "Olho de peixe circular";
+    internal const string MacroBlur = "Desfoque de fundo";
+    internal const string SavedOutside = "PNG salvo, mas não foi possível adicioná-lo à sessão.";
+    internal const string MacroPick = "Mova ou redimensione o quadro. Clique no detalhe para definir o foco. Salvar adiciona o novo PNG à sessão.";
+    internal const string MacroExport = "Salvar e adicionar PNG 4×…";
+    internal const string OpticsOff = "Sem efeito";
+    internal const string PinEffect = "Almofada";
+    internal const string FishEffect = "Olho de peixe";
+    internal const string EffectAmount = "Força";
     // LowProfile
     internal const string AlreadyInLowprofile = "A foto já está em Lowprofile.";
     internal const string FileChangedDuringReview = "O arquivo mudou durante a análise.";
@@ -735,4 +759,56 @@
     internal const string UnsavedWarning = "As fotos movidas sairão deste lote e perderão os ajustes ainda não salvos. Arquivos existentes serão preservados.";
 
     #endregion
+}
+
+internal static partial class SakiText
+{
+    internal const string LBKeepSharp = "Assunto";
+    internal const string LBMarkBack = "Fundo";
+    internal const string LBAddDefocus = "Desfocar";
+    internal const string LBProtectFocus = "Proteger";
+    internal const string LBDepthHelp = "Pinte a profundidade. Maior opacidade aumenta o desfoque. Use Proteger para recuperar o foco.";
+    internal const string LBNext = "Marque o fundo com − ou com o botão direito.", LBMore = "Clique para marcar mais pontos no fundo.";
+    internal const string LBSelectHelp = "Clique no assunto para mantê-lo nítido.";
+    internal const string LBColorHelp = "Varinha mágica (W). Clique para desfocar cores semelhantes. Botão direito para proteger. O pincel tem prioridade.";
+    internal const string LBSharpTip = "Clique dentro do assunto. Marque também os detalhes que devem ficar nítidos.";
+    internal const string LBBackTip = "Marque o fundo depois do assunto. Durante a seleção do assunto, você também pode usar o botão direito.";
+    internal const string LBModeTip = "Escolha Background, Manual ou Tilt-Shift.";
+    internal const string LBStrengthTip = "Ajuste o raio do desfoque independentemente do F-Stop. Zero desliga o efeito.";
+    internal const string LBApertureTip = "Valores menores de F-Stop aumentam o desfoque. Ajuste as distâncias da cena em Camera.";
+    internal const string LBFocusTip = "Arraste o centro para mover o foco. Arraste a borda para ajustar a área nítida.";
+    internal const string LBTransitionTip = "Valores maiores suavizam a passagem entre áreas nítidas e desfocadas.";
+    internal const string LBToleranceTip = "Aumente para incluir mais cores. Contiguous limita a seleção aos pixels conectados.";
+    internal const string LBRefineTip = "Pinte sobre a imagem para aumentar o desfoque. Arraste com o botão direito para proteger detalhes.";
+    internal const string LBProtectTip = "Pinte as áreas que devem permanecer em foco.";
+    internal const string LBOpticTip = "Simule a abertura e os pontos de luz usando distância focal, distância de foco e distância do fundo.";
+    internal const string LBBandAngle = "Ângulo (°)";
+    internal const string LBBandSize = "Meia largura (%)";
+    internal const string LBSoftEdge = "Transição (%)";
+    internal const string LBExtent = "Área do assunto (%)";
+    internal const string LBCoverTip = "Aumente para manter uma parte maior do assunto em foco.";
+    internal const string LBUndoPoint = "Desfazer ponto";
+    internal const string LBBlurPower = "Desfoque (%)";
+    internal const string LBBandHelp = "Arraste o centro ou as bordas da faixa. Ajuste o ângulo na aba Foco.";
+    internal const string LBFocusTab = "Foco";
+    internal const string LBBrushTab = "Refinar máscara";
+    internal const string LBBrushSizeTip = "Raio do pincel em relação ao lado menor da foto.";
+    internal const string LBIrisTip = "Escolha a forma dos pontos de luz fora de foco.";
+    internal const string LBDistanceTip = "Informe a distância à câmera em metros. O fundo deve estar mais longe que o assunto.";
+    internal const string LBOverlayTip = "Exibir máscara mostra a área de desfoque em rosa.";
+}
+
+internal static partial class SakiText
+{
+    internal const string LBPreview="Prévia", LBClearPoints="Limpar pontos", LBClearColors="Limpar cores";
+}
+
+internal static partial class SakiText
+{
+    internal const string ExitSessionQuestion = "Salvar a sessão antes de fechar o Absolute CINEMA?";
+    internal const string ExitForExport = "Salvar a sessão antes de exportar e fechar o editor?";
+    internal const string ExitForSession = "Salvar a sessão atual antes de abrir outra?";
+    internal const string ExitSessionDetail = "O arquivo .saki guarda a lista de fotos, a seleção e os ajustes. Se continuar sem salvar, você perderá as alterações pendentes.";
+    internal const string SkipSessionSave = "Continuar sem salvar";
+    internal const string SessionLoadingWait = "As fotos estão carregando. Aguarde o fim do carregamento e tente salvar novamente.";
 }
